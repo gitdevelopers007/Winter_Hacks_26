@@ -1,0 +1,52 @@
+{
+  "Comment": "PardaSutra Alert Escalation (Shed Supervisor -> Farm Owner)",
+  "StartAt": "NotifyShedSupervisor",
+  "States": {
+    "NotifyShedSupervisor": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sqs:sendMessage.waitForTaskToken",
+      "TimeoutSeconds": 300,
+      "Parameters": {
+        "QueueUrl": "${EscalationQueueUrl}",
+        "MessageBody": {
+          "stage": "SUPERVISOR",
+          "session_id.$": "$.session_id",
+          "alert_id.$": "$.alert_id",
+          "task_token.$": "$$.Task.Token"
+        }
+      },
+      "ResultPath": "$.supervisor_result",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "SupervisorTimeout",
+            "States.Timeout"
+          ],
+          "ResultPath": "$.timeout_error",
+          "Next": "EscalateFarmOwner"
+        }
+      ],
+      "Next": "AlertClosed"
+    },
+    "EscalateFarmOwner": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sqs:sendMessage.waitForTaskToken",
+      "TimeoutSeconds": 300,
+      "Parameters": {
+        "QueueUrl": "${EscalationQueueUrl}",
+        "MessageBody": {
+          "stage": "FARM_OWNER",
+          "session_id.$": "$.session_id",
+          "alert_id.$": "$.alert_id",
+          "task_token.$": "$$.Task.Token"
+        }
+      },
+      "ResultPath": "$.owner_result",
+      "Next": "AlertClosed"
+    },
+    "AlertClosed": {
+      "Type": "Pass",
+      "End": true
+    }
+  }
+}

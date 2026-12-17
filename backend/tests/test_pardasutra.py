@@ -1,0 +1,156 @@
+"""Comprehensive TDD, AST isolation, Hypothesis fuzzing, AWS moto & API tests for PardaSutra."""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from pardasutra.api import create_app
+from pardasutra.cv_engine import analyze_overhead_sequence, generate_brooding_sequence
+from pardasutra.models import AlertCategory, AlertSeverity, GasReading, ZoneReading
+from pardasutra.offline_spool import OfflineEventSpool
+from pardasutra.safety_kernel import evaluate_independent_gas_safety, fuse_behavior_and_environment
+from pardasutra.scenarios import get_scenario_telemetry
+
+
+def test_safety_kernel_has_zero_imports_from_cv_or_opencv():
+    path = Path(__file__).resolve().parents[1] / "pardasutra" / "safety_kernel.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    imports: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imports.extend(a.name for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imports.append(node.module)
+    forbidden = [m for m in imports if "cv2" in m or "cv_engine" in m]
+    assert forbidden == []
+
+
+def test_benign_feed_rush_does_not_trigger_false_piling_alert():
+    flock_age, zones, gas, ts = get_scenario_telemetry("benign_feed_rush")
+    bg, frames, dwell = generate_brooding_sequence("benign_feed_rush")
+    cv_res = analyze_overhead_sequence(scenario_id="benign_feed_rush", background=bg, frames=frames, dwell_by_zone=dwell)
+    alerts = fuse_behavior_and_environment(
+        shed_id="SHED-1",
+        flock_age_days=flock_age,
+        camera_occluded=cv_res.camera_occluded,
+        zone_cv=cv_res.zones,
+        zone_readings=zones,
+        gas=gas,
+        observed_at_utc=ts,
+    )
+    assert cv_res.zones["Z1"].occupancy_pct > 10.0
+    assert cv_res.zones["Z1"].optical_flow > 2.5
+    assert alerts == []
+
+
+def test_cold_draft_z2_cluster_triggers_explainable_cold_alert():
+    flock_age, zones, gas, ts = get_scenario_telemetry("cold_draft_cluster")
+    bg, frames, dwell = generate_brooding_sequence("cold_draft_cluster")
+    cv_res = analyze_overhead_sequence(scenario_id="cold_draft_cluster", background=bg, frames=frames, dwell_by_zone=dwell)
+    alerts = fuse_behavior_and_environment(
+        shed_id="SHED-1",
+        flock_age_days=flock_age,
+        camera_occluded=cv_res.camera_occluded,
+        zone_cv=cv_res.zones,
+        zone_readings=zones,
+        gas=gas,
+        observed_at_utc=ts,
+    )
+    cold = [a for a in alerts if a.category == AlertCategory.COLD_CLUSTERING_PRECURSOR]
+    assert len(cold) == 1
+    assert cold[0].zone_id == "Z2"
+    assert "25.8" in cold[0].explanation_en
+
+
+def test_occluded_camera_still_fires_independent_critical_co_alarm():
+    flock_age, zones, gas, ts = get_scenario_telemetry("occluded_camera_co")
+    bg, frames, dwell = generate_brooding_sequence("occluded_camera_co")
+    cv_res = analyze_overhead_sequence(scenario_id="occluded_camera_co", background=bg, frames=frames, dwell_by_zone=dwell)
+    alerts = fuse_behavior_and_environment(
+        shed_id="SHED-1",
+        flock_age_days=flock_age,
+        camera_occluded=cv_res.camera_occluded,
+        zone_cv=cv_res.zones,
+        zone_readings=zones,
+        gas=gas,
+        observed_at_utc=ts,
+    )
+    co_alerts = [a for a in alerts if a.category == AlertCategory.CO_HAZARD]
+    assert cv_res.camera_occluded is True
+    assert len(co_alerts) == 1
+    assert co_alerts[0].severity == AlertSeverity.CRITICAL
+    assert co_alerts[0].independent_of_cv is True
+
+
+@settings(max_examples=250, deadline=None)
+@given(
+    co=st.floats(min_value=0.0, max_value=200.0, allow_nan=False, allow_infinity=False),
+    nh3=st.floats(min_value=0.0, max_value=100.0, allow_nan=False, allow_infinity=False),
+    co2=st.floats(min_value=400.0, max_value=8000.0, allow_nan=False, allow_infinity=False),
+    cam_occluded=st.booleans(),
+)
+def test_hypothesis_gas_safety_never_suppressed_by_camera_state(co: float, nh3: float, co2: float, cam_occluded: bool):
+    gas = GasReading(co_ppm=co, nh3_ppm=nh3, co2_ppm=co2)
+    zones = [ZoneReading(zone_id=z, temp_c=30.5, rh_pct=58.0) for z in ("Z1", "Z2", "Z3", "Z4")]
+    alerts = fuse_behavior_and_environment(
+        shed_id="SHED-HYP",
+        flock_age_days=4,
+        camera_occluded=cam_occluded,
+        zone_cv={},
+        zone_readings=zones,
+        gas=gas,
+    )
+    if co >= 50.0:
+        assert any(a.category == AlertCategory.CO_HAZARD and a.severity == AlertSeverity.CRITICAL for a in alerts)
+    if nh3 >= 20.0:
+        assert any(a.category == AlertCategory.NH3_HAZARD and a.severity == AlertSeverity.CRITICAL for a in alerts)
+    if co2 >= 5000.0:
+        assert any(a.category == AlertCategory.CO2_HAZARD and a.severity == AlertSeverity.CRITICAL for a in alerts)
+
+
+def test_offline_sqlite_spool_is_idempotent():
+    spool = OfflineEventSpool(":memory:")
+    try:
+        assert spool.enqueue("k1", {"a": 1}, "2026-12-19T20:00:00Z") is True
+        assert spool.enqueue("k1", {"a": 1}, "2026-12-19T20:00:00Z") is False
+        assert spool.count() == 1
+        spool.ack("k1")
+        assert spool.count() == 0
+    finally:
+        spool.close()
+
+
+def test_api_offline_replay_dedup_s3_and_sfn_escalation():
+    app = create_app(aws_mode="moto")
+    with TestClient(app) as client:
+        # 1. Cold draft while OFFLINE -> buffered in SQLite spool
+        r_off = client.post("/api/evaluate", json={"scenario_id": "cold_draft_cluster", "network_online": False})
+        assert r_off.status_code == 200
+        assert r_off.json()["pending_offline_events"] == 1
+
+        # 2. Reconnect replay -> persists ONCE to DynamoDB + S3 + SNS
+        rep1 = client.post("/api/spool/replay").json()
+        assert rep1["replayed"] == 1
+        assert rep1["deduped"] == 0
+
+        # 3. Evaluate exact same cold draft online -> DynamoDB ConditionExpression deduplicates!
+        client.post("/api/evaluate", json={"scenario_id": "cold_draft_cluster", "network_online": True})
+        stats = client.get("/api/aws/stats").json()
+        assert stats["ddb_alerts_count"] == 1
+        assert len(stats["s3_evidence_keys"]) == 1
+        assert stats["sns_published_count"] == 1
+
+        # 4. Critical CO leak with camera occluded -> Step Functions Supervisor -> Owner escalation
+        r_co = client.post("/api/evaluate", json={"scenario_id": "occluded_camera_co", "network_online": True})
+        co_alert = next(a for a in r_co.json()["alerts"] if a["category"] == "CO_HAZARD")
+        esc = client.post("/api/escalation/start", json={"alert_id": co_alert["alert_id"]}).json()
+        assert esc["status"] == "WAITING_FOR_ACK"
+        esc2 = client.post(f"/api/escalation/{esc['session_id']}/timeout").json()
+        assert esc2["status"] == "ESCALATED_TO_OWNER"
+        esc3 = client.post(f"/api/escalation/{esc['session_id']}/ack").json()
+        assert esc3["status"] == "ACKNOWLEDGED"
