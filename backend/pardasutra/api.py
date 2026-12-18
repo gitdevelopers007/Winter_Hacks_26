@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import os
 import threading
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -15,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from pardasutra.aws_pipeline import PardaSutraAwsPipeline
-from pardasutra.cv_engine import analyze_overhead_sequence, generate_brooding_sequence
+from pardasutra.cv_engine import analyze_overhead_sequence, analyze_uploaded_image, generate_brooding_sequence
 from pardasutra.models import AlertSeverity, EscalationSession, SafetyAlert, ShedEvaluationResponse
 from pardasutra.offline_spool import OfflineEventSpool
 from pardasutra.safety_kernel import fuse_behavior_and_environment
@@ -29,6 +31,10 @@ class EvaluateRequest(BaseModel):
 
 class EscalationStartRequest(BaseModel):
     alert_id: str
+
+
+class UploadFrameRequest(BaseModel):
+    image_base64: str
 
 
 @dataclass
@@ -51,11 +57,22 @@ def _overall_severity(alerts: list[SafetyAlert]) -> AlertSeverity:
 def create_app(
     aws_mode: Literal["moto", "live"] | None = None,
     frontend_dist_dir: Path | str | None = None,
+    spool_db_path: Path | str | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app_instance: FastAPI):
         aws = PardaSutraAwsPipeline(mode=aws_mode)
-        spool = OfflineEventSpool(":memory:")
+        if spool_db_path is not None:
+            resolved_spool = str(spool_db_path)
+        else:
+            env_spool = os.getenv("PARDASUTRA_SPOOL_DB")
+            if env_spool:
+                resolved_spool = env_spool
+            else:
+                data_dir = Path(__file__).resolve().parents[1] / "data"
+                data_dir.mkdir(parents=True, exist_ok=True)
+                resolved_spool = str(data_dir / "offline_spool.db")
+        spool = OfflineEventSpool(resolved_spool)
         app_instance.state.rt = RuntimeState(aws=aws, spool=spool)
         try:
             yield
@@ -105,7 +122,11 @@ def create_app(
         with rt.lock:
             rt.network_online = req.network_online
             for alert in alerts:
-                idem_key = f"{alert.shed_id}#{alert.zone_id}#{alert.category.value}#{req.scenario_id}#{int(alert.severity == AlertSeverity.CRITICAL)}"
+                bucket_15m = ts.strftime("%Y%m%d%H") + f"{(ts.minute // 15) * 15:02d}"
+                idem_key = (
+                    f"{alert.shed_id}#{alert.zone_id}#{alert.category.value}#"
+                    f"{req.scenario_id}#{bucket_15m}#{int(alert.severity == AlertSeverity.CRITICAL)}"
+                )
                 if req.network_online:
                     _, enriched = rt.aws.persist_alert_idempotent(
                         idempotency_key=idem_key,
@@ -137,6 +158,16 @@ def create_app(
             alerts=persisted_alerts,
             pending_offline_events=rt.spool.count(),
         )
+
+    @app.post("/api/upload/frame")
+    def upload_frame(req: UploadFrameRequest) -> dict[str, Any]:
+        raw_b64 = req.image_base64.split(",", 1)[-1]
+        try:
+            img_bytes = base64.b64decode(raw_b64.encode("ascii"))
+            cv_res = analyze_uploaded_image(img_bytes)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid uploaded image: {exc}") from exc
+        return cv_res.model_dump(mode="json")
 
     @app.post("/api/spool/replay")
     def replay_offline_spool() -> dict[str, Any]:

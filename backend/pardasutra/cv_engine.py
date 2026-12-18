@@ -183,3 +183,69 @@ def analyze_overhead_sequence(
         zones=zones,
         heatmap_png_base64=_encode_png_b64(overlay),
     )
+
+
+def analyze_uploaded_image(image_bytes: bytes) -> CvAnalysisResult:
+    """Analyze a single real uploaded overhead poultry photo (occupancy density + heatmap)."""
+    t0 = time.perf_counter()
+    arr = np.frombuffer(image_bytes, dtype=np.uint8)
+    raw = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if raw is None:
+        raise ValueError("Invalid image file; expected PNG or JPEG")
+
+    img = cv2.resize(raw, (W, H))
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    brightness = float(np.mean(gray))
+    mid_x, mid_y = W // 2, H // 2
+    slices = {
+        "Z1": (slice(0, mid_y), slice(0, mid_x), (14, 28)),
+        "Z2": (slice(0, mid_y), slice(mid_x, W), (mid_x + 14, 28)),
+        "Z3": (slice(mid_y, H), slice(0, mid_x), (14, mid_y + 28)),
+        "Z4": (slice(mid_y, H), slice(mid_x, W), (mid_x + 14, mid_y + 28)),
+    }
+
+    if brightness < 25.0:
+        zones = {
+            z: ZoneCvMetrics(zone_id=z, occupancy_pct=0.0, optical_flow=0.0, dwell_seconds=0, is_static_dense_cluster=False)
+            for z in ("Z1", "Z2", "Z3", "Z4")
+        }
+        return CvAnalysisResult(
+            scenario_id="uploaded_image",
+            frame_source="UPLOADED_IMAGE",
+            camera_occluded=True,
+            mean_brightness=round(brightness, 2),
+            elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 1),
+            zones=zones,
+            heatmap_png_base64=_encode_png_b64(img),
+        )
+
+    # Adaptive luminance foreground mask highlighting light-colored birds against litter background
+    _, fg_mask = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    heat = cv2.GaussianBlur(fg_mask.astype(np.float32), (45, 45), 0)
+    heat_norm = cv2.normalize(heat, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
+    heat_color = cv2.applyColorMap(heat_norm, cv2.COLORMAP_JET)
+    overlay = cv2.addWeighted(img, 0.62, heat_color, 0.38, 0)
+    cv2.line(overlay, (mid_x, 0), (mid_x, H), (220, 230, 240), 2)
+    cv2.line(overlay, (0, mid_y), (W, mid_y), (220, 230, 240), 2)
+
+    zones = {}
+    for z, (sy, sx, label_pt) in slices.items():
+        occ = float(np.mean(fg_mask[sy, sx] > 0) * 100.0)
+        zones[z] = ZoneCvMetrics(
+            zone_id=z,
+            occupancy_pct=round(occ, 2),
+            optical_flow=0.0,  # Single still frame has no inter-frame motion
+            dwell_seconds=0,
+            is_static_dense_cluster=False,
+        )
+        cv2.putText(overlay, f"{z}: {occ:.1f}% (still)", label_pt, cv2.FONT_HERSHEY_SIMPLEX, 0.52, (255, 255, 255), 2)
+    cv2.putText(overlay, "UPLOADED PHOTO (STILL)", (14, H - 14), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (235, 240, 250), 1)
+    return CvAnalysisResult(
+        scenario_id="uploaded_image",
+        frame_source="UPLOADED_IMAGE",
+        camera_occluded=False,
+        mean_brightness=round(brightness, 2),
+        elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 1),
+        zones=zones,
+        heatmap_png_base64=_encode_png_b64(overlay),
+    )

@@ -15,14 +15,23 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: ../backend/
-      Handler: pardasutra.safety_kernel.evaluate_independent_gas_safety
+      Handler: handlers.lambda_handlers.alert_processor_handler
       Timeout: 10
       MemorySize: 256
       Environment:
         Variables:
+          PARDASUTRA_AWS_MODE: live
           ALERTS_TABLE: !Ref AlertsTable
           EVIDENCE_BUCKET: !Ref EvidenceBucket
           SNS_TOPIC_ARN: !Ref CriticalAlertsTopic
+          ESCALATION_QUEUE_URL: !Ref EscalationQueue
+          STATE_MACHINE_ARN: !Ref EscalationStateMachine
+      Events:
+        TelemetryApi:
+          Type: Api
+          Properties:
+            Path: /api/lambda/alerts
+            Method: post
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref AlertsTable

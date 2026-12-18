@@ -125,8 +125,8 @@ def test_offline_sqlite_spool_is_idempotent():
         spool.close()
 
 
-def test_api_offline_replay_dedup_s3_and_sfn_escalation():
-    app = create_app(aws_mode="moto")
+def test_api_offline_replay_dedup_s3_and_sfn_escalation(tmp_path):
+    app = create_app(aws_mode="moto", spool_db_path=tmp_path / "spool.db")
     with TestClient(app) as client:
         # 1. Cold draft while OFFLINE -> buffered in SQLite spool
         r_off = client.post("/api/evaluate", json={"scenario_id": "cold_draft_cluster", "network_online": False})
@@ -154,3 +154,40 @@ def test_api_offline_replay_dedup_s3_and_sfn_escalation():
         assert esc2["status"] == "ESCALATED_TO_OWNER"
         esc3 = client.post(f"/api/escalation/{esc['session_id']}/ack").json()
         assert esc3["status"] == "ACKNOWLEDGED"
+
+
+def test_humidity_out_of_range_and_stale_age_trigger_warnings():
+    zones = [
+        ZoneReading(zone_id="Z1", temp_c=31.0, rh_pct=32.0, sensor_online=True, sensor_age_seconds=10),
+        ZoneReading(zone_id="Z2", temp_c=31.0, rh_pct=58.0, sensor_online=True, sensor_age_seconds=250),
+    ]
+    gas = GasReading(co_ppm=1.0, nh3_ppm=2.0, co2_ppm=1200.0)
+    alerts = evaluate_independent_gas_safety(
+        shed_id="SHED-1",
+        gas=gas,
+        zone_readings=zones,
+        flock_age_days=4,
+    )
+    cats = {a.category for a in alerts}
+    assert AlertCategory.HUMIDITY_OUT_OF_RANGE in cats
+    assert AlertCategory.SENSOR_FAULT in cats
+
+
+def test_upload_real_image_endpoint_returns_heatmap(tmp_path):
+    import base64
+    import cv2
+    import numpy as np
+
+    img = np.full((240, 320, 3), 120, dtype=np.uint8)
+    cv2.circle(img, (80, 60), 25, (245, 245, 245), -1)
+    _, buf = cv2.imencode(".png", img)
+    b64 = base64.b64encode(buf.tobytes()).decode("ascii")
+
+    app = create_app(aws_mode="moto", spool_db_path=tmp_path / "upload_spool.db")
+    with TestClient(app) as client:
+        res = client.post("/api/upload/frame", json={"image_base64": b64})
+        assert res.status_code == 200
+        body = res.json()
+        assert body["frame_source"] == "UPLOADED_IMAGE"
+        assert body["zones"]["Z1"]["occupancy_pct"] > 5.0
+        assert len(body["heatmap_png_base64"]) > 100

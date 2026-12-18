@@ -23,17 +23,25 @@ from pardasutra.models import (
     ZoneReading,
 )
 
-# Authoritative Aviagen Ross / Cobb-Vantress brooding gas thresholds
+# Authoritative Aviagen Ross / Cobb-Vantress brooding gas & RH thresholds
 CO_WARN_PPM = 10.0
 CO_CRITICAL_PPM = 50.0
 NH3_WARN_PPM = 10.0
 NH3_CRITICAL_PPM = 20.0
 CO2_WARN_PPM = 3000.0
 CO2_CRITICAL_PPM = 5000.0
+SENSOR_STALE_MAX_SECONDS = 180
 
 # Behavioral correlation constants
 TEMP_DROP_DELTA_C = 2.5
 MIN_STATIC_DWELL_SECONDS = 180
+
+
+def _target_brooding_rh_range(flock_age_days: int) -> tuple[float, float]:
+    """Aviagen/Cobb brooding RH target: Days 1-3: 60-70%, Days 4+: 45-65%."""
+    if flock_age_days <= 3:
+        return 60.0, 70.0
+    return 45.0, 65.0
 
 
 def _target_brooding_temp_c(flock_age_days: int) -> float:
@@ -203,9 +211,10 @@ def evaluate_independent_gas_safety(
                 )
             )
 
-    # Check per-zone SHT31 sensor health
+    # Check per-zone SHT31 sensor health + Aviagen/Cobb RH brooding window
+    rh_low, rh_high = _target_brooding_rh_range(flock_age_days)
     for zr in zone_readings:
-        if not zr.sensor_online or zr.is_stale:
+        if not zr.sensor_online or zr.is_stale or zr.sensor_age_seconds > SENSOR_STALE_MAX_SECONDS:
             alerts.append(
                 SafetyAlert(
                     alert_id=f"ALT-ZF-{zr.zone_id}-{uuid.uuid4().hex[:5].upper()}",
@@ -216,9 +225,33 @@ def evaluate_independent_gas_safety(
                     title_en=f"Zone {zr.zone_id} Temp/RH Sensor Fault",
                     title_hi=f"ज़ोन {zr.zone_id} तापमान सेंसर खराब/ऑफलाइन",
                     explanation_en=f"Zone {zr.zone_id} SHT31 reading missing or stale ({zr.sensor_age_seconds}s old).",
-                    explanation_hi=f"ज़ोन {zr.zone_id} का सेंसर डेटा पुराना है।",
+                    explanation_hi=f"ज़ोन {zr.zone_id} का सेंसर डेटा पुराना या बंद है ({zr.sensor_age_seconds}s)।",
                     action_en=f"Check sensor probe cable and dust filter cap in Zone {zr.zone_id}.",
                     action_hi=f"ज़ोन {zr.zone_id} में सेंसर तार और डस्ट कैप जांचें।",
+                    triggered_by_camera=False,
+                    independent_of_cv=True,
+                    observed_at_utc=ts,
+                    is_simulated=zr.is_simulated,
+                )
+            )
+        elif zr.rh_pct < rh_low or zr.rh_pct > rh_high:
+            alerts.append(
+                SafetyAlert(
+                    alert_id=f"ALT-RH-{zr.zone_id}-{uuid.uuid4().hex[:5].upper()}",
+                    shed_id=shed_id,
+                    zone_id=zr.zone_id,
+                    category=AlertCategory.HUMIDITY_OUT_OF_RANGE,
+                    severity=AlertSeverity.WARNING,
+                    title_en=f"Zone {zr.zone_id}: Humidity Out of Range ({zr.rh_pct:.0f}%)",
+                    title_hi=f"ज़ोन {zr.zone_id}: नमी सीमा से बाहर ({zr.rh_pct:.0f}%)",
+                    explanation_en=(
+                        f"Zone {zr.zone_id} RH is {zr.rh_pct:.0f}% (Day {flock_age_days} Aviagen/Cobb target: {rh_low:.0f}–{rh_high:.0f}%)."
+                    ),
+                    explanation_hi=(
+                        f"ज़ोन {zr.zone_id} की नमी {zr.rh_pct:.0f}% है (लक्ष्य: {rh_low:.0f}–{rh_high:.0f}%)।"
+                    ),
+                    action_en=f"Adjust minimum ventilation / litter drying around Zone {zr.zone_id}.",
+                    action_hi=f"ज़ोन {zr.zone_id} में वेंटिलेशन और लिटर की नमी संतुलित करें।",
                     triggered_by_camera=False,
                     independent_of_cv=True,
                     observed_at_utc=ts,

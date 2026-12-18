@@ -78,14 +78,15 @@ def main() -> None:
             page.wait_for_selector("text=ACKNOWLEDGED", timeout=15000)
             page.screenshot(path=str(SCREENSHOT_DIR / "03_occluded_co_and_sfn_escalation.png"), full_page=True)
 
-            # 4. Hindi toggle + Offline Spool -> Replay
+            # 4. Hindi toggle + Offline Spool capture BEFORE replay -> Replay note
             page.click('[data-testid="btn-lang"]')
             page.wait_for_selector("text=गंभीर CO गैस खतरा", timeout=10000)
             page.click('[data-testid="btn-toggle-network"]')
-            page.wait_for_selector("text=Offline Spool Mode", timeout=10000)
+            page.wait_for_selector("text=ऑफ़लाइन मोड", timeout=10000)
+            page.wait_for_timeout(400)
+            page.screenshot(path=str(SCREENSHOT_DIR / "04_hindi_and_offline_spool.png"), full_page=True)
             page.click('[data-testid="btn-replay"]')
-            page.wait_for_timeout(800)
-            page.screenshot(path=str(SCREENSHOT_DIR / "04_hindi_and_offline_replay.png"), full_page=True)
+            page.wait_for_selector('[data-testid="replay-note"]', timeout=10000)
 
             browser.close()
 
