@@ -76,3 +76,30 @@ Resources:
       Policies:
         - SQSSendMessagePolicy:
             QueueName: !GetAtt EscalationQueue.QueueName
+
+  # AWS IoT Core MQTT ingest rule routing shed telemetry straight into Lambda
+  TelemetryIoTRule:
+    Type: AWS::IoT::TopicRule
+    Properties:
+      TopicRulePayload:
+        Sql: "SELECT * FROM 'pardasutra/+/+/telemetry'"
+        Actions:
+          - Lambda:
+              FunctionArn: !GetAtt AlertProcessorFunction.Arn
+        RuleDisabled: false
+
+  # CloudWatch operational alarm tracking Lambda error spikes
+  AlertProcessorErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Alerts when PardaSutra AlertProcessorFunction encounters errors
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref AlertProcessorFunction

@@ -10,11 +10,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from pardasutra.aws_pipeline import PardaSutraAwsPipeline
 from pardasutra.cv_engine import analyze_overhead_sequence, analyze_uploaded_image, generate_brooding_sequence
@@ -22,6 +22,7 @@ from pardasutra.models import AlertSeverity, EscalationSession, SafetyAlert, She
 from pardasutra.offline_spool import OfflineEventSpool
 from pardasutra.safety_kernel import fuse_behavior_and_environment
 from pardasutra.scenarios import SCENARIO_CATALOG, get_scenario_telemetry
+from pardasutra.store import DemoFarmStore
 
 
 class EvaluateRequest(BaseModel):
@@ -37,10 +38,16 @@ class UploadFrameRequest(BaseModel):
     image_base64: str
 
 
+class AlertNoteRequest(BaseModel):
+    note: str = Field(min_length=1, max_length=500)
+    author: str = "Farm Manager"
+
+
 @dataclass
 class RuntimeState:
     aws: PardaSutraAwsPipeline
     spool: OfflineEventSpool
+    store: DemoFarmStore
     lock: threading.Lock = field(default_factory=threading.Lock)
     network_online: bool = True
     alerts_by_id: dict[str, SafetyAlert] = field(default_factory=dict)
@@ -73,7 +80,8 @@ def create_app(
                 data_dir.mkdir(parents=True, exist_ok=True)
                 resolved_spool = str(data_dir / "offline_spool.db")
         spool = OfflineEventSpool(resolved_spool)
-        app_instance.state.rt = RuntimeState(aws=aws, spool=spool)
+        store = DemoFarmStore()
+        app_instance.state.rt = RuntimeState(aws=aws, spool=spool, store=store)
         try:
             yield
         finally:
@@ -92,7 +100,86 @@ def create_app(
     @app.get("/api/health")
     def health() -> dict[str, Any]:
         rt: RuntimeState = app.state.rt
-        return {"status": "ok", "aws_mode": rt.aws.mode, "pending_offline_events": rt.spool.count()}
+        return {
+            "status": "ok",
+            "aws_mode": rt.aws.mode,
+            "pending_offline_events": rt.spool.count(),
+            "data_source": "DEMO_DATA",
+        }
+
+    @app.get("/api/farms")
+    def list_farms() -> list[dict[str, Any]]:
+        return app.state.rt.store.farms
+
+    @app.get("/api/sheds")
+    def list_sheds(farm_id: str | None = None) -> list[dict[str, Any]]:
+        sheds = app.state.rt.store.sheds
+        return [s for s in sheds if not farm_id or s["farm_id"] == farm_id]
+
+    @app.get("/api/zones")
+    def list_zones(shed_id: str | None = None) -> list[dict[str, Any]]:
+        zones = app.state.rt.store.zones
+        return [z for z in zones if not shed_id or z["shed_id"] == shed_id]
+
+    @app.get("/api/devices")
+    def list_devices(shed_id: str | None = None) -> list[dict[str, Any]]:
+        devices = app.state.rt.store.devices
+        return [d for d in devices if not shed_id or d["shed_id"] == shed_id]
+
+    @app.get("/api/telemetry")
+    def list_telemetry(
+        shed_id: str = "SHED-01",
+        limit: int = Query(default=24, ge=1, le=200),
+    ) -> list[dict[str, Any]]:
+        rows = [r for r in app.state.rt.store.telemetry if r["shed_id"] == shed_id]
+        return rows[-limit:]
+
+    @app.get("/api/behaviour")
+    def list_behaviour(shed_id: str | None = None) -> list[dict[str, Any]]:
+        ev = app.state.rt.store.behaviour_events
+        return [e for e in ev if not shed_id or e["shed_id"] == shed_id]
+
+    @app.get("/api/alerts")
+    def list_alerts(severity: str | None = None, status: str | None = None) -> list[dict[str, Any]]:
+        return app.state.rt.store.list_alerts(severity=severity, status=status)
+
+    @app.get("/api/incidents")
+    def list_incidents(severity: str | None = None, status: str | None = None) -> list[dict[str, Any]]:
+        return app.state.rt.store.list_alerts(severity=severity, status=status)
+
+    @app.post("/api/alerts/{alert_id}/acknowledge")
+    def acknowledge_alert(alert_id: str) -> dict[str, Any]:
+        try:
+            return app.state.rt.store.update_alert_status(alert_id, "ACKNOWLEDGED")
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post("/api/alerts/{alert_id}/resolve")
+    def resolve_alert(alert_id: str) -> dict[str, Any]:
+        try:
+            return app.state.rt.store.update_alert_status(alert_id, "RESOLVED")
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post("/api/alerts/{alert_id}/notes")
+    def add_alert_note(alert_id: str, req: AlertNoteRequest) -> dict[str, Any]:
+        try:
+            return app.state.rt.store.add_alert_note(alert_id, note=req.note, author=req.author)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/reports/summary")
+    def report_summary(shed_id: str = "SHED-01") -> dict[str, Any]:
+        return app.state.rt.store.build_report_summary(shed_id=shed_id)
+
+    @app.get("/api/reports/export.csv")
+    def export_report_csv(shed_id: str = "SHED-01") -> PlainTextResponse:
+        csv_text = app.state.rt.store.export_csv(shed_id=shed_id)
+        return PlainTextResponse(
+            content=csv_text,
+            media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="pardasutra-{shed_id.lower()}-report.csv"'},
+        )
 
     @app.get("/api/scenarios")
     def list_scenarios() -> list[dict[str, str]]:
@@ -134,6 +221,7 @@ def create_app(
                         heatmap_png_base64=cv_res.heatmap_png_base64,
                     )
                     rt.alerts_by_id[enriched.alert_id] = enriched
+                    rt.store.register_live_alert(enriched.model_dump(mode="json"))
                     persisted_alerts.append(enriched)
                 else:
                     rt.spool.enqueue(
@@ -142,6 +230,7 @@ def create_app(
                         ts.isoformat(),
                     )
                     rt.alerts_by_id[alert.alert_id] = alert
+                    rt.store.register_live_alert(alert.model_dump(mode="json"))
                     persisted_alerts.append(alert)
 
         return ShedEvaluationResponse(
@@ -229,8 +318,10 @@ def create_app(
         if assets.exists():
             app.mount("/assets", StaticFiles(directory=str(assets)), name="assets")
 
-        @app.get("/", include_in_schema=False)
-        def index():
+        @app.get("/{full_path:path}", include_in_schema=False)
+        def spa_fallback(full_path: str):
+            if full_path.startswith("api/"):
+                raise HTTPException(status_code=404, detail="API route not found")
             return FileResponse(str(dist_path / "index.html"))
 
     return app

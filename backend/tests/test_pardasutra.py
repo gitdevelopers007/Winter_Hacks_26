@@ -191,3 +191,63 @@ def test_upload_real_image_endpoint_returns_heatmap(tmp_path):
         assert body["frame_source"] == "UPLOADED_IMAGE"
         assert body["zones"]["Z1"]["occupancy_pct"] > 5.0
         assert len(body["heatmap_png_base64"]) > 100
+
+
+def test_farm_management_rest_routes_and_alert_lifecycle(tmp_path):
+    app = create_app(aws_mode="moto", spool_db_path=tmp_path / "rest_spool.db")
+    with TestClient(app) as client:
+        farms = client.get("/api/farms")
+        assert farms.status_code == 200
+        assert len(farms.json()) >= 1
+        assert farms.json()[0]["data_source"] == "DEMO_DATA"
+
+        sheds = client.get("/api/sheds?farm_id=FARM-01")
+        assert sheds.status_code == 200
+        assert len(sheds.json()) >= 2
+
+        zones = client.get("/api/zones?shed_id=SHED-01")
+        assert zones.status_code == 200
+        assert len(zones.json()) == 4
+
+        devices = client.get("/api/devices?shed_id=SHED-01")
+        assert devices.status_code == 200
+        assert len(devices.json()) >= 4
+
+        telemetry = client.get("/api/telemetry?shed_id=SHED-01&limit=12")
+        assert telemetry.status_code == 200
+        assert len(telemetry.json()) == 12
+
+        behaviour = client.get("/api/behaviour?shed_id=SHED-01")
+        assert behaviour.status_code == 200
+        assert len(behaviour.json()) >= 1
+
+        alerts = client.get("/api/alerts")
+        assert alerts.status_code == 200
+        items = alerts.json()
+        assert len(items) >= 1
+        aid = items[0]["alert_id"]
+
+        ack = client.post(f"/api/alerts/{aid}/acknowledge")
+        assert ack.status_code == 200
+        assert ack.json()["status"] == "ACKNOWLEDGED"
+
+        note = client.post(f"/api/alerts/{aid}/notes", json={"note": "Checked curtain latch", "author": "Manager"})
+        assert note.status_code == 200
+        assert any(n["note"] == "Checked curtain latch" for n in note.json()["notes"])
+
+        res = client.post(f"/api/alerts/{aid}/resolve")
+        assert res.status_code == 200
+        assert res.json()["status"] == "RESOLVED"
+
+        summary = client.get("/api/reports/summary?shed_id=SHED-01")
+        assert summary.status_code == 200
+        assert summary.json()["shed_id"] == "SHED-01"
+
+        csv_res = client.get("/api/reports/export.csv?shed_id=SHED-01")
+        assert csv_res.status_code == 200
+        assert "text/csv" in csv_res.headers.get("content-type", "")
+        assert "timestamp_utc" in csv_res.text
+
+        # Non-existent alert returns 404
+        assert client.post("/api/alerts/NO-SUCH-ALERT/acknowledge").status_code == 404
+
