@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { CheckCircle2, Cloud, MessageSquarePlus, RefreshCw, ShieldAlert, TimerReset } from 'lucide-react'
 import { api } from '../api'
 import { Shell } from '../components/Shell'
+import { formatShedLabel, formatZoneLabel, useFarm } from '../context/FarmContext'
 import type { AlertItem, AwsStats } from '../types'
 
 const SEVERITY_PILL: Record<AlertItem['severity'], string> = {
@@ -19,7 +20,7 @@ const STATUS_PILL: Record<AlertItem['status'], string> = {
 }
 
 export function AlertsPage() {
-  const [shedId, setShedId] = useState('SHED-01')
+  const { refreshAlerts } = useFarm()
   const [severityFilter, setSeverityFilter] = useState('ALL')
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [alerts, setAlerts] = useState<AlertItem[]>([])
@@ -34,6 +35,7 @@ export function AlertsPage() {
       const [a, s] = await Promise.all([api.alerts(severityFilter, statusFilter), api.awsStats()])
       setAlerts(a)
       setAwsStats(s)
+      await refreshAlerts()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load alerts')
     }
@@ -59,7 +61,7 @@ export function AlertsPage() {
   }
 
   return (
-    <Shell shedId={shedId} onShedChange={setShedId} activeAlertCount={openCount}>
+    <Shell>
       <div className="page-header">
         <div>
           <h1 className="page-title">Alerts &amp; Incident Management</h1>
@@ -215,8 +217,8 @@ export function AlertsPage() {
                           <ShieldAlert size={12} /> Independent of Camera
                         </span>
                       )}
-                      <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                        {alert.shed_id} · Zone {alert.zone_id} · {alert.timestamp_utc.replace('T', ' ').slice(0, 16)} UTC
+                      <span style={{ fontSize: '0.77rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+                        {formatShedLabel(alert.shed_id)} · {formatZoneLabel(alert.zone_id)} · {alert.timestamp_utc.replace('T', ' ').slice(0, 16)} UTC
                       </span>
                     </div>
                     <h3 style={{ margin: '8px 0 4px', fontSize: '1.02rem' }}>{alert.title}</h3>

@@ -133,15 +133,23 @@ def main() -> None:
             page.goto(f"{BASE}/settings", wait_until="domcontentloaded")
             page.wait_for_selector("text=AWS Integration Matrix")
             page.wait_for_timeout(300)
+            page.screenshot(path=str(SHOTS / "v2_settings.png"), full_page=True)
 
-            # 7. Mobile viewport overflow check
+            # 7. Mobile viewport overflow check on BOTH / and /dashboard
             mob_ctx = browser.new_context(viewport={"width": 390, "height": 844})
             mob = mob_ctx.new_page()
             mob.on("console", lambda msg: console_errors.append(f"[mobile] {msg.text}") if msg.type == "error" else None)
             mob.on("pageerror", lambda err: page_errors.append(f"[mobile] {err}"))
+            mob.goto(f"{BASE}/", wait_until="domcontentloaded")
+            mob.wait_for_selector("text=Smarter poultry monitoring")
+            mob.wait_for_timeout(500)
+            mob_lp_overflow = mob.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth + 2")
+            mob.screenshot(path=str(SHOTS / "v2_mobile_landing.png"), full_page=True)
+            assert not mob_lp_overflow, "Mobile landing page has horizontal overflow!"
+
             mob.goto(f"{BASE}/dashboard", wait_until="domcontentloaded")
             mob.wait_for_selector("text=Farm Overview")
-            mob.wait_for_timeout(600)
+            mob.wait_for_timeout(500)
             overflow = mob.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth + 2")
             mob.screenshot(path=str(SHOTS / "v2_mobile_dashboard.png"), full_page=True)
             assert not overflow, "Mobile dashboard has horizontal overflow!"

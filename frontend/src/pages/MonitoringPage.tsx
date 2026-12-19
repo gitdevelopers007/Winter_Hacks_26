@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import { AlertTriangle, Camera, CheckCircle2, ShieldAlert, Upload } from 'lucide-react'
 import { api } from '../api'
 import { Shell } from '../components/Shell'
+import { formatZoneLabel, useFarm } from '../context/FarmContext'
 import type { BehaviourEvent, EvalResponse, Scenario } from '../types'
 
 export function MonitoringPage() {
+  const { shedId, refreshAlerts } = useFarm()
   const [scenarios, setScenarios] = useState<Scenario[]>([])
   const [scenarioId, setScenarioId] = useState('cold_draft_cluster')
   const [data, setData] = useState<EvalResponse | null>(null)
@@ -14,9 +16,10 @@ export function MonitoringPage() {
   async function runEval(scId: string) {
     setBusy(true)
     try {
-      const [ev, b] = await Promise.all([api.evaluate(scId, true), api.behaviour('SHED-01')])
+      const [ev, b] = await Promise.all([api.evaluate(scId, true), api.behaviour(shedId)])
       setData(ev)
       setEvents(b)
+      await refreshAlerts()
     } finally {
       setBusy(false)
     }
@@ -46,10 +49,10 @@ export function MonitoringPage() {
   }
 
   return (
-    <Shell activeAlertCount={data?.alerts.length ?? 0}>
+    <Shell>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Live Monitoring</h1>
+          <h1 className="page-title">Live Monitoring ({shedId})</h1>
           <p className="page-sub">Overhead OpenCV occupancy density &amp; Farnebäck optical flow analysis (labeled demonstration feed or uploaded image).</p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -91,8 +94,8 @@ export function MonitoringPage() {
           <div className="grid-4" style={{ marginTop: 12 }}>
             {data && Object.values(data.cv.zones).map((z) => (
               <div key={z.zone_id} style={{ background: z.is_static_dense_cluster ? 'var(--warn-soft)' : 'var(--bg-subtle)', border: '1px solid var(--border)', borderRadius: 8, padding: 10 }}>
-                <div style={{ fontWeight: 700, fontSize: '0.84rem' }}>Zone {z.zone_id}</div>
-                <div className="mono" style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+                <div style={{ fontWeight: 700, fontSize: '0.84rem' }}>{formatZoneLabel(z.zone_id)}</div>
+                <div className="tnum" style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: 2 }}>
                   Occ: {z.occupancy_pct}%<br />Flow: {z.optical_flow}<br />Dwell: {Math.floor(z.dwell_seconds / 60)}m
                 </div>
               </div>

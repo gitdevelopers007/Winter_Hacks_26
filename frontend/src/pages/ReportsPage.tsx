@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import { Download, FileSpreadsheet } from 'lucide-react'
 import { api } from '../api'
 import { Shell } from '../components/Shell'
+import { useFarm } from '../context/FarmContext'
 import type { ReportSummary } from '../types'
 
 export function ReportsPage() {
-  const [shedId, setShedId] = useState('SHED-01')
+  const { shedId } = useFarm()
   const [summary, setSummary] = useState<ReportSummary | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -19,7 +20,7 @@ export function ReportsPage() {
   const csvUrl = `/api/reports/export.csv?shed_id=${encodeURIComponent(shedId)}`
 
   return (
-    <Shell shedId={shedId} onShedChange={setShedId}>
+    <Shell>
       <div className="page-header">
         <div>
           <h1 className="page-title">Reports ({shedId})</h1>
@@ -69,7 +70,7 @@ export function ReportsPage() {
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
                   <FileSpreadsheet size={16} color="var(--brand)" /> Alert Counts by Severity
                 </span>
-                <span className="pill pill-neutral">{summary.data_source}</span>
+                <span className="pill pill-demo">DEMO DATA</span>
               </div>
               <div className="table-wrap">
                 <table className="data-table">

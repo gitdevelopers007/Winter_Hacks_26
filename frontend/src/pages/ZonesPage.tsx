@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import { Camera, Thermometer, Wind } from 'lucide-react'
 import { api } from '../api'
 import { Shell } from '../components/Shell'
+import { useFarm } from '../context/FarmContext'
 import type { ZoneInfo } from '../types'
 
 export function ZonesPage() {
-  const [shedId, setShedId] = useState('SHED-01')
+  const { shedId } = useFarm()
   const [zones, setZones] = useState<ZoneInfo[]>([])
   const [selected, setSelected] = useState<ZoneInfo | null>(null)
 
@@ -17,7 +18,7 @@ export function ZonesPage() {
   }, [shedId])
 
   return (
-    <Shell shedId={shedId} onShedChange={setShedId}>
+    <Shell>
       <div className="page-header">
         <div>
           <h1 className="page-title">Farm Zones ({shedId})</h1>

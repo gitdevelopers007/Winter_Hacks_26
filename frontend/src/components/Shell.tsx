@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { NavLink, Link } from 'react-router-dom'
+import { motion } from 'motion/react'
 import {
   Activity,
   BarChart3,
@@ -15,6 +16,7 @@ import {
   Video,
   X,
 } from 'lucide-react'
+import { useFarm } from '../context/FarmContext'
 
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Overview', icon: LayoutDashboard },
@@ -30,8 +32,8 @@ const NAV_ITEMS = [
 
 export function Shell({
   children,
-  activeAlertCount = 2,
-  shedId = 'SHED-01',
+  activeAlertCount,
+  shedId: shedIdProp,
   onShedChange,
 }: {
   children: ReactNode
@@ -40,22 +42,53 @@ export function Shell({
   onShedChange?: (next: string) => void
 }) {
   const [open, setOpen] = useState(false)
+  const farmCtx = useFarm()
+
+  const alertCount = farmCtx.openAlertCount ?? activeAlertCount ?? 0
+  const effectiveShed = shedIdProp ?? farmCtx.shedId
+  const handleShedChange = (next: string) => {
+    farmCtx.setShedId(next)
+    onShedChange?.(next)
+  }
 
   return (
     <div className="app-shell">
-      <div className={`mobile-backdrop ${open ? 'open' : ''}`} onClick={() => setOpen(false)} />
+      <div
+        className={`mobile-backdrop ${open ? 'open' : ''}`}
+        onClick={() => setOpen(false)}
+        aria-hidden={!open}
+      />
       <aside className={`sidebar ${open ? 'open' : ''}`} aria-label="Main navigation">
         <div className="sidebar-brand">
           <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div className="brand-icon"><Leaf size={18} /></div>
             <div>
-              <div style={{ fontWeight: 700, fontSize: '0.98rem', lineHeight: 1.1 }}>PardaSutra</div>
-              <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Smart Poultry Safety</div>
+              <div style={{ fontWeight: 700, fontSize: '0.98rem', lineHeight: 1.1, letterSpacing: '-0.015em' }}>PardaSutra</div>
+              <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Brooder Safety Console</div>
             </div>
           </Link>
-          <button type="button" className="btn btn-sm menu-btn" style={{ marginLeft: 'auto' }} onClick={() => setOpen(false)} aria-label="Close menu">
+          <button
+            type="button"
+            className="btn btn-sm menu-btn"
+            style={{ marginLeft: 'auto' }}
+            onClick={() => setOpen(false)}
+            aria-label="Close navigation menu"
+          >
             <X size={15} />
           </button>
+        </div>
+
+        <div className="mobile-shed-wrap">
+          <select
+            className="select"
+            aria-label="Select shed (mobile)"
+            value={effectiveShed}
+            onChange={(e) => handleShedChange(e.target.value)}
+            style={{ width: '100%' }}
+          >
+            <option value="SHED-01">Shed 01 — Brooder North</option>
+            <option value="SHED-02">Shed 02 — Brooder South</option>
+          </select>
         </div>
 
         <nav className="nav-list">
@@ -66,10 +99,25 @@ export function Shell({
               onClick={() => setOpen(false)}
               className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
             >
-              <Icon size={17} />
-              <span>{label}</span>
-              {to === '/alerts' && activeAlertCount > 0 && (
-                <span className="pill pill-warn" style={{ marginLeft: 'auto', padding: '1px 6px' }}>{activeAlertCount}</span>
+              {({ isActive }) => (
+                <>
+                  {isActive && (
+                    <motion.span
+                      layoutId="sidebar-active-pill"
+                      className="nav-active-bg"
+                      transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+                    />
+                  )}
+                  <span className="nav-link-content">
+                    <Icon size={17} />
+                    <span>{label}</span>
+                    {to === '/alerts' && alertCount > 0 && (
+                      <span className="pill pill-warn tnum" style={{ marginLeft: 'auto', padding: '1px 6px' }}>
+                        {alertCount}
+                      </span>
+                    )}
+                  </span>
+                </>
               )}
             </NavLink>
           ))}
@@ -79,39 +127,56 @@ export function Shell({
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, color: 'var(--ok)' }}>
             <Activity size={13} /> AWS Local Parity (moto)
           </div>
-          <div style={{ marginTop: 3 }}>SAM IaC ready for ap-south-1</div>
+          <div style={{ marginTop: 2 }}>SAM IaC ready for ap-south-1</div>
         </div>
       </aside>
 
       <div className="app-main">
         <header className="topbar">
           <div className="topbar-left">
-            <button type="button" className="btn btn-sm menu-btn" onClick={() => setOpen(true)} aria-label="Open menu">
+            <button
+              type="button"
+              className="btn btn-sm menu-btn"
+              onClick={() => setOpen(true)}
+              aria-label="Open navigation menu"
+              aria-expanded={open}
+            >
               <Menu size={16} />
             </button>
-            <div>
-              <div style={{ fontWeight: 600, fontSize: '0.88rem' }}>PardaSutra Demonstration Farm</div>
-              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Hisar, Haryana · Winter Brooding Cycle</div>
+            <div style={{ minWidth: 0 }}>
+              <div className="topbar-farm-title">{farmCtx.farm?.name ?? 'PardaSutra Demonstration Farm'}</div>
+              <div className="topbar-farm-sub">
+                {farmCtx.farm?.location ?? 'Hisar, Haryana'} · Winter Brooding Cycle
+              </div>
             </div>
-            {onShedChange && (
-              <select
-                aria-label="Select shed"
-                className="select"
-                value={shedId}
-                onChange={(e) => onShedChange(e.target.value)}
-              >
-                <option value="SHED-01">Shed 01 — Brooder North</option>
-                <option value="SHED-02">Shed 02 — Brooder South</option>
-              </select>
-            )}
+            <select
+              className="select topbar-shed-select"
+              aria-label="Select shed"
+              value={effectiveShed}
+              onChange={(e) => handleShedChange(e.target.value)}
+            >
+              <option value="SHED-01">Shed 01 — Brooder North</option>
+              <option value="SHED-02">Shed 02 — Brooder South</option>
+            </select>
           </div>
+
           <div className="topbar-right">
-            <span className="pill pill-info" data-testid="demo-data-badge">DEMO DATA — NOT LIVE HARDWARE</span>
-            <Link to="/alerts" className="btn btn-sm" aria-label="Alerts">
-              <Bell size={14} /> {activeAlertCount} Open
+            <span className="pill pill-demo" title="All sensor values are deterministic demonstration data">
+              <span className="demo-text-full">DEMO DATA — NOT LIVE HARDWARE</span>
+              <span className="demo-text-short">DEMO</span>
+            </span>
+            <Link
+              to="/alerts"
+              className="btn btn-sm"
+              aria-label={`View ${alertCount} open alerts`}
+              style={{ gap: 5 }}
+            >
+              <Bell size={14} />
+              <span className="tnum">{alertCount}</span>
             </Link>
           </div>
         </header>
+
         <main className="page-body">{children}</main>
       </div>
     </div>

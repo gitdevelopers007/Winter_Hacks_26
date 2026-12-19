@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import { Cpu, Wifi, WifiOff } from 'lucide-react'
 import { api } from '../api'
 import { Shell } from '../components/Shell'
+import { useFarm } from '../context/FarmContext'
 import type { DeviceInfo } from '../types'
 
 export function DevicesPage() {
-  const [shedId, setShedId] = useState('SHED-01')
+  const { shedId } = useFarm()
   const [filterShed, setFilterShed] = useState('ALL')
   const [devices, setDevices] = useState<DeviceInfo[]>([])
   const [loading, setLoading] = useState(true)
@@ -21,7 +22,7 @@ export function DevicesPage() {
   const offlineCount = devices.length - onlineCount
 
   return (
-    <Shell shedId={shedId} onShedChange={setShedId}>
+    <Shell>
       <div className="page-header">
         <div>
           <h1 className="page-title">Devices &amp; Sensors</h1>
@@ -44,8 +45,8 @@ export function DevicesPage() {
       <div className="kpi-grid">
         <div className="card">
           <div className="kpi-label">Total Configured Devices</div>
-          <div className="kpi-value mono">{devices.length}</div>
-          <div className="kpi-meta">DEMO DATA — NOT LIVE HARDWARE</div>
+          <div className="kpi-value">{devices.length}</div>
+          <div className="kpi-meta">Simulated demo hardware ({shedId} active)</div>
         </div>
         <div className="card">
           <div className="kpi-label">Online</div>

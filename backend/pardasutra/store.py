@@ -385,13 +385,23 @@ class DemoFarmStore:
 
     def register_live_alert(self, alert_dict: dict[str, Any]) -> None:
         with self._lock:
-            if any(a["alert_id"] == alert_dict["alert_id"] for a in self.alerts):
+            norm_shed = "SHED-01" if alert_dict["shed_id"] == "SHED-1" else ("SHED-02" if alert_dict["shed_id"] == "SHED-2" else alert_dict["shed_id"])
+            if any(
+                a["alert_id"] == alert_dict["alert_id"]
+                or (
+                    a["status"] == "OPEN"
+                    and a["shed_id"] == norm_shed
+                    and a["zone_id"] == alert_dict["zone_id"]
+                    and a["category"] == alert_dict["category"]
+                )
+                for a in self.alerts
+            ):
                 return
             self.alerts.insert(
                 0,
                 {
                     "alert_id": alert_dict["alert_id"],
-                    "shed_id": alert_dict["shed_id"],
+                    "shed_id": norm_shed,
                     "zone_id": alert_dict["zone_id"],
                     "category": alert_dict["category"],
                     "severity": alert_dict["severity"],
