@@ -81,11 +81,17 @@ def main() -> None:
             page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
             page.on("pageerror", lambda err: page_errors.append(str(err)))
 
-            # 1. Landing page
+            # 1. Landing page — Motion-Poster Hero & Real-Time 3D Brooding Shed
             page.goto(f"{BASE}/", wait_until="domcontentloaded")
-            page.wait_for_selector("text=Smarter Poultry Monitoring")
-            page.wait_for_timeout(400)
+            page.wait_for_selector("text=See every draft.")
+            page.wait_for_timeout(1400)
+            page.screenshot(path=str(SHOTS / "v3_motion_hero_cold_draft.png"), full_page=False)
             page.screenshot(path=str(SHOTS / "v2_landing.png"), full_page=True)
+
+            # Switch 3D scenario to CO leak (independent gas beacon + occluded camera)
+            page.locator("button:has-text('CO leak')").click()
+            page.wait_for_timeout(900)
+            page.screenshot(path=str(SHOTS / "v3_3d_co_leak.png"), full_page=False)
 
             # 2. Dashboard
             page.goto(f"{BASE}/dashboard", wait_until="domcontentloaded")
@@ -141,8 +147,8 @@ def main() -> None:
             mob.on("console", lambda msg: console_errors.append(f"[mobile] {msg.text}") if msg.type == "error" else None)
             mob.on("pageerror", lambda err: page_errors.append(f"[mobile] {err}"))
             mob.goto(f"{BASE}/", wait_until="domcontentloaded")
-            mob.wait_for_selector("text=Smarter poultry monitoring")
-            mob.wait_for_timeout(500)
+            mob.wait_for_selector("text=See every draft.")
+            mob.wait_for_timeout(1000)
             mob_lp_overflow = mob.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth + 2")
             mob.screenshot(path=str(SHOTS / "v2_mobile_landing.png"), full_page=True)
             assert not mob_lp_overflow, "Mobile landing page has horizontal overflow!"
