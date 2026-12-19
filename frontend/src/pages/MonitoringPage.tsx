@@ -86,7 +86,15 @@ export function MonitoringPage() {
             <img
               alt="Overhead poultry zone heatmap"
               src={`data:image/png;base64,${data.cv.heatmap_png_base64}`}
-              style={{ width: '100%', borderRadius: 8, border: '1px solid var(--border)', display: 'block' }}
+              style={{
+                width: '100%',
+                aspectRatio: '4 / 3',
+                objectFit: 'contain',
+                background: '#0f1613',
+                borderRadius: 10,
+                border: '1px solid var(--border)',
+                display: 'block',
+              }}
             />
           ) : (
             <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-muted)' }}>Running OpenCV analysis…</div>

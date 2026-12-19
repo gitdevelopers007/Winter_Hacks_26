@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { NavLink, Link } from 'react-router-dom'
+import { NavLink, Link, useLocation } from 'react-router-dom'
 import { motion } from 'motion/react'
 import {
   Activity,
@@ -42,6 +42,7 @@ export function Shell({
   onShedChange?: (next: string) => void
 }) {
   const [open, setOpen] = useState(false)
+  const location = useLocation()
   const farmCtx = useFarm()
 
   const alertCount = farmCtx.openAlertCount ?? activeAlertCount ?? 0
@@ -177,7 +178,16 @@ export function Shell({
           </div>
         </header>
 
-        <main className="page-body">{children}</main>
+        <main className="page-body">
+          <motion.div
+            key={location.pathname}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+          >
+            {children}
+          </motion.div>
+        </main>
       </div>
     </div>
   )
