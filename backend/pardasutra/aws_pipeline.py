@@ -18,7 +18,6 @@ from typing import Any, Literal
 
 import boto3
 from botocore.exceptions import ClientError
-from moto import mock_aws
 
 from pardasutra.models import AlertSeverity, EscalationSession, SafetyAlert
 
@@ -39,6 +38,8 @@ class PardaSutraAwsPipeline:
         self._lock = threading.Lock()
         self._mock: Any = None
         if self.mode == "moto":
+            from moto import mock_aws
+
             self._mock = mock_aws(config={"stepfunctions": {"execute_state_machine": True}})
             self._mock.start()
 
