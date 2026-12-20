@@ -56,4 +56,15 @@ export const api = {
   timeoutEscalation: (id: string) => getJson<EscalationSession>(`/api/escalation/${id}/timeout`, { method: 'POST' }),
   ackEscalation: (id: string) => getJson<EscalationSession>(`/api/escalation/${id}/ack`, { method: 'POST' }),
   awsStats: () => getJson<AwsStats>('/api/aws/stats'),
+  weatherForecast: (demo = false) => getJson<any>(`/api/weather/forecast${demo ? '?demo=true' : ''}`),
+  weatherRisk: (demo = false) => getJson<any>(`/api/weather/risk${demo ? '?demo=true' : ''}`),
+  weatherAdvisories: () => getJson<any>('/api/weather/advisories'),
+  weatherScenarios: () => getJson<Array<{ id: string; title: string; description: string }>>('/api/weather/scenarios'),
+  runWeatherDemo: (scenarioId: string) => getJson<any>(`/api/weather/demo/${scenarioId}`, { method: 'POST' }),
+  weatherSettings: (farmId = 'FARM-01') => getJson<any>(`/api/farms/${farmId}/weather-settings`),
+  saveWeatherSettings: (farmId: string, patch: any) =>
+    getJson<any>(`/api/farms/${farmId}/weather-settings`, { method: 'PUT', body: JSON.stringify(patch) }),
+  notifications: () => getJson<any[]>('/api/notifications'),
+  markNotificationRead: (id: string) => getJson<any>(`/api/notifications/${id}/read`, { method: 'PATCH' }),
+  mobileOverview: () => getJson<any>('/api/mobile/overview'),
 }

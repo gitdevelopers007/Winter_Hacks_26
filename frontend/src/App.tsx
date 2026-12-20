@@ -11,6 +11,8 @@ import { AlertsPage } from './pages/AlertsPage'
 import { DevicesPage } from './pages/DevicesPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { SettingsPage } from './pages/SettingsPage'
+import { WeatherPage } from './pages/WeatherPage'
+import { MobilePreviewPage } from './pages/MobilePreviewPage'
 
 export function App() {
   return (
@@ -27,6 +29,8 @@ export function App() {
             <Route path="/alerts" element={<AlertsPage />} />
             <Route path="/devices" element={<DevicesPage />} />
             <Route path="/reports" element={<ReportsPage />} />
+            <Route path="/weather" element={<WeatherPage />} />
+            <Route path="/mobile-preview" element={<MobilePreviewPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

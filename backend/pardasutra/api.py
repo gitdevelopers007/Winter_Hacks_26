@@ -23,6 +23,7 @@ from pardasutra.offline_spool import OfflineEventSpool
 from pardasutra.safety_kernel import fuse_behavior_and_environment
 from pardasutra.scenarios import SCENARIO_CATALOG, get_scenario_telemetry
 from pardasutra.store import DemoFarmStore
+from pardasutra.weather import DEMO_SCENARIOS, WeatherService
 
 
 class EvaluateRequest(BaseModel):
@@ -48,6 +49,7 @@ class RuntimeState:
     aws: PardaSutraAwsPipeline
     spool: OfflineEventSpool
     store: DemoFarmStore
+    weather: WeatherService
     lock: threading.Lock = field(default_factory=threading.Lock)
     network_online: bool = True
     alerts_by_id: dict[str, SafetyAlert] = field(default_factory=dict)
@@ -81,7 +83,8 @@ def create_app(
                 resolved_spool = str(data_dir / "offline_spool.db")
         spool = OfflineEventSpool(resolved_spool)
         store = DemoFarmStore()
-        app_instance.state.rt = RuntimeState(aws=aws, spool=spool, store=store)
+        weather = WeatherService(store)
+        app_instance.state.rt = RuntimeState(aws=aws, spool=spool, store=store, weather=weather)
         try:
             yield
         finally:
@@ -184,6 +187,76 @@ def create_app(
     @app.get("/api/scenarios")
     def list_scenarios() -> list[dict[str, str]]:
         return SCENARIO_CATALOG
+
+    @app.get("/api/weather/scenarios")
+    def list_weather_scenarios() -> list[dict[str, str]]:
+        return DEMO_SCENARIOS
+
+    @app.get("/api/weather/current")
+    def weather_current(demo: bool = False) -> dict[str, Any]:
+        fc = app.state.rt.weather.get_forecast(force_demo=demo)
+        return {**fc["current"], "data_source": fc["data_source"], "provider": fc["provider"], "location": fc["location"], "fetched_at_utc": fc["fetched_at_utc"], "attribution": fc["attribution"]}
+
+    @app.get("/api/weather/forecast")
+    def weather_forecast(demo: bool = False) -> dict[str, Any]:
+        return app.state.rt.weather.get_forecast(force_demo=demo)
+
+    @app.get("/api/weather/risk")
+    def weather_risk(demo: bool = False) -> dict[str, Any]:
+        fc = app.state.rt.weather.get_forecast(force_demo=demo)
+        return app.state.rt.weather.evaluate_risk(fc)
+
+    @app.get("/api/weather/advisories")
+    def weather_advisories() -> dict[str, Any]:
+        return app.state.rt.weather.get_official_advisories()
+
+    @app.get("/api/weather/alerts")
+    def weather_alerts() -> list[dict[str, Any]]:
+        return [a for a in app.state.rt.store.list_alerts() if "WEATHER" in a["category"] or "COMBINED" in a["category"]]
+
+    @app.get("/api/farms/{farm_id}/weather-settings")
+    def get_farm_weather_settings(farm_id: str) -> dict[str, Any]:
+        return app.state.rt.weather.get_settings(farm_id)
+
+    @app.put("/api/farms/{farm_id}/weather-settings")
+    def put_farm_weather_settings(farm_id: str, patch: dict[str, Any]) -> dict[str, Any]:
+        return app.state.rt.weather.update_settings(farm_id, patch)
+
+    @app.post("/api/weather/demo/{scenario_id}")
+    def run_weather_demo(scenario_id: str) -> dict[str, Any]:
+        return app.state.rt.weather.trigger_demo_scenario(scenario_id)
+
+    @app.get("/api/notifications")
+    def list_notifications() -> list[dict[str, Any]]:
+        return app.state.rt.weather.list_notifications()
+
+    @app.patch("/api/notifications/{notification_id}/read")
+    def mark_notif_read(notification_id: str) -> dict[str, Any]:
+        return app.state.rt.weather.mark_notification_read(notification_id)
+
+    @app.patch("/api/alerts/{alert_id}/acknowledge")
+    def patch_ack_alert(alert_id: str) -> dict[str, Any]:
+        try:
+            return app.state.rt.store.update_alert_status(alert_id, "ACKNOWLEDGED")
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/mobile/overview")
+    def mobile_overview() -> dict[str, Any]:
+        rt: RuntimeState = app.state.rt
+        fc = rt.weather.get_forecast()
+        risk = rt.weather.evaluate_risk(fc)
+        return {
+            "farm": rt.store.farms[0],
+            "sheds": rt.store.sheds,
+            "zones": [z for z in rt.store.zones if z["shed_id"] == "SHED-01"],
+            "devices": rt.store.devices,
+            "alerts": rt.store.list_alerts()[:5],
+            "notifications": rt.weather.list_notifications(),
+            "weather": fc["current"],
+            "weather_data_source": fc["data_source"],
+            "risk": risk,
+        }
 
     @app.post("/api/evaluate", response_model=ShedEvaluationResponse)
     def evaluate_shed(req: EvaluateRequest) -> ShedEvaluationResponse:

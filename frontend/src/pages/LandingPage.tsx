@@ -361,6 +361,39 @@ export function LandingPage() {
           </div>
         </section>
 
+        {/* Your Poultry Farm. In Your Pocket. */}
+        <section className="lp-section">
+          <div className="grid-2" style={{ alignItems: 'center', marginBottom: 0 }}>
+            <div>
+              <span className="pill pill-demo" style={{ marginBottom: 10 }}>Mobile Companion Experience</span>
+              <h2 className="lp-section-title">Your poultry farm. In your pocket.</h2>
+              <p style={{ margin: '0 0 18px', color: 'var(--text-secondary)', maxWidth: 480 }}>
+                Monitor your sheds, receive important alerts, and prepare for changing weather conditions through the interactive PardaSutra mobile experience.
+              </p>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <Link to="/mobile-preview" className="btn btn-primary">
+                  Explore Mobile Experience <ArrowRight size={15} />
+                </Link>
+                <Link to="/weather" className="btn">
+                  Weather Intelligence
+                </Link>
+              </div>
+            </div>
+            <div className="lp-card" style={{ display: 'flex', gap: 14, justifyContent: 'space-around', alignItems: 'center', padding: 20, flexWrap: 'wrap' }}>
+              <div style={{ padding: 14, borderRadius: 16, border: '4px solid #18201b', background: '#fff', width: 170, fontSize: '0.76rem' }}>
+                <div style={{ fontWeight: 700, color: 'var(--warn)' }}>Weather Pre-alert</div>
+                <div style={{ fontSize: '1.15rem', fontWeight: 800, marginTop: 4 }}>7.2°C min</div>
+                <div style={{ color: 'var(--text-muted)', marginTop: 2 }}>Overnight watch · Shed 01</div>
+              </div>
+              <div style={{ padding: 14, borderRadius: 16, border: '4px solid #18201b', background: '#fff', width: 170, fontSize: '0.76rem' }}>
+                <div style={{ fontWeight: 700, color: 'var(--brand)' }}>Live Shed Status</div>
+                <div style={{ fontSize: '1.15rem', fontWeight: 800, marginTop: 4 }}>Zone B · 25.8°C</div>
+                <div style={{ color: 'var(--text-muted)', marginTop: 2 }}>CO 2.2 ppm (independent)</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <section className="lp-section" style={{ textAlign: 'center' }}>
           <ShieldCheck size={28} color="var(--brand)" style={{ marginBottom: 8 }} aria-hidden="true" />
           <h2 className="lp-section-title">Open the live operations console</h2>

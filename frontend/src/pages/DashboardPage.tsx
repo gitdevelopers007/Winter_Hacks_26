@@ -55,6 +55,8 @@ export function DashboardPage() {
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Link to="/monitoring" className="btn btn-primary">Live Monitoring <ArrowRight size={15} /></Link>
+          <Link to="/weather" className="btn">Weather Intelligence</Link>
+          <Link to="/mobile-preview" className="btn">Explore Mobile App</Link>
           <Link to="/alerts" className="btn">Review Alerts ({openAlertCount})</Link>
         </div>
       </div>

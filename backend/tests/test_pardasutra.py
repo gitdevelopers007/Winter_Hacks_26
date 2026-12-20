@@ -251,3 +251,43 @@ def test_farm_management_rest_routes_and_alert_lifecycle(tmp_path):
         # Non-existent alert returns 404
         assert client.post("/api/alerts/NO-SUCH-ALERT/acknowledge").status_code == 404
 
+
+def test_weather_intelligence_and_mobile_sync_routes(tmp_path):
+    app = create_app(aws_mode="moto", spool_db_path=tmp_path / "wx_spool.db")
+    with TestClient(app) as client:
+        adv = client.get("/api/weather/advisories")
+        assert adv.status_code == 200
+        assert adv.json()["status"] == "NOT_CONFIGURED"
+
+        # Trigger upcoming cold demo scenario -> creates weather pre-alert visible in mobile & desktop
+        demo = client.post("/api/weather/demo/upcoming_cold")
+        assert demo.status_code == 200
+        assert demo.json()["risk"]["is_official_government_warning"] is False
+
+        wx_alerts = client.get("/api/weather/alerts").json()
+        assert len(wx_alerts) >= 1
+
+        notifs = client.get("/api/notifications").json()
+        assert len(notifs) >= 1
+        nid = notifs[0]["notification_id"]
+        assert client.patch(f"/api/notifications/{nid}/read").json()["read"] is True
+
+        ov = client.get("/api/mobile/overview")
+        assert ov.status_code == 200
+        assert "weather" in ov.json() and "risk" in ov.json()
+
+        # Update farm weather settings
+        put_res = client.put(
+            "/api/farms/FARM-01/weather-settings",
+            json={"city": "Karnal", "latitude": 29.6857, "longitude": 76.9905},
+        )
+        assert put_res.status_code == 200
+        assert put_res.json()["city"] == "Karnal"
+
+        # Independent CO alert fires regardless of weather
+        co_demo = client.post("/api/weather/demo/independent_co")
+        assert co_demo.status_code == 200
+        alerts = client.get("/api/alerts").json()
+        assert any(a["category"] == "CO_HAZARD" and a["severity"] == "CRITICAL" for a in alerts)
+
+

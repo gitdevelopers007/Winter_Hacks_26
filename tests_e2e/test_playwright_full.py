@@ -151,6 +151,18 @@ def main() -> None:
             page.wait_for_timeout(300)
             page.screenshot(path=str(SHOTS / "v2_settings.png"), full_page=True)
 
+            # 6b. Weather Intelligence (/weather) & Mobile Companion (/mobile-preview)
+            page.goto(f"{BASE}/weather", wait_until="domcontentloaded")
+            page.wait_for_selector("text=Weather Intelligence & Early Warning")
+            page.wait_for_timeout(800)
+            page.screenshot(path=str(SHOTS / "v5_weather.png"), full_page=True)
+
+            page.goto(f"{BASE}/mobile-preview", wait_until="domcontentloaded")
+            page.wait_for_selector("text=Mobile Companion Experience")
+            page.locator("button:has-text('Weather pre-alert (overnight cold)')").click()
+            page.wait_for_timeout(700)
+            page.screenshot(path=str(SHOTS / "v5_mobile_preview.png"), full_page=False)
+
             # 7. Mobile viewport overflow check on BOTH / and /dashboard
             mob_ctx = browser.new_context(viewport={"width": 390, "height": 844})
             mob = mob_ctx.new_page()
