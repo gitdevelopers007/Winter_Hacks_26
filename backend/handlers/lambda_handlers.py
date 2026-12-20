@@ -67,7 +67,7 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     store = DemoFarmStore()
     weather = WeatherService(store)
     farm_id = str((event or {}).get("farm_id", "FARM-01"))
-    forecast = weather.get_forecast(farm_id=farm_id)
+    forecast = weather.get_forecast()
     now = datetime.now(timezone.utc)
     expires_at = int(now.timestamp()) + 7 * 24 * 3600
 
