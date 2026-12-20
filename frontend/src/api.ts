@@ -14,8 +14,14 @@ import type {
   ZoneInfo,
 } from './types'
 
+const API_BASE = ((import.meta as { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
+
+export function apiUrl(path: string): string {
+  return `${API_BASE}${path}`
+}
+
 async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...init })
+  const res = await fetch(apiUrl(url), { headers: { 'Content-Type': 'application/json' }, ...init })
   if (!res.ok) throw new Error((await res.text()) || `HTTP ${res.status}`)
   return res.json() as Promise<T>
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Download, FileSpreadsheet } from 'lucide-react'
-import { api } from '../api'
+import { api, apiUrl } from '../api'
 import { Shell } from '../components/Shell'
 import { useFarm } from '../context/FarmContext'
 import type { ReportSummary } from '../types'
@@ -17,7 +17,7 @@ export function ReportsPage() {
       .finally(() => setLoading(false))
   }, [shedId])
 
-  const csvUrl = `/api/reports/export.csv?shed_id=${encodeURIComponent(shedId)}`
+  const csvUrl = apiUrl(`/api/reports/export.csv?shed_id=${encodeURIComponent(shedId)}`)
 
   return (
     <Shell>
