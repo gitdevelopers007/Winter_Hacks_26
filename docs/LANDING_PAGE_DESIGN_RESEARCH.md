@@ -1,0 +1,6 @@
+# Landing Page Design Research — PardaSutra Repositioning
+
+- **References Applied:** Linear (restrained visual hierarchy & crisp border rhythm), Vercel (tight negative display tracking), Stripe (layered product-preview storytelling), Samsara (operational IoT clarity), John Deere Operations Center (trustworthy AgriTech palette), Apple Weather (clear outdoor forecast vs. risk distinction).
+- **Visual Direction:** Warm botanical linen canvas (`#f6f5f0`), deep forest green primary (`#165330`), crisp `#ffffff` surfaces, `1px` warm stone borders (`#dfddd3`), amber warnings (`#9a4a07`), crimson reserved strictly for independent CO safety (`#b42318`). Zero neon AI gradients or cartoon chickens.
+- **Preserved Assets:** Real-time 360° Three.js WebGL Poultry Farm Digital Twin (`BroodingShed3D.tsx`), all 11 app routes, `FarmContext`, Open-Meteo integration, and AWS (`moto` + SAM IaC).
+- **Key Upgrade:** Repositioned the entire narrative around 4 connected pillars (**Behaviour**, **Environment**, **Weather Intelligence**, **Mobile Companion**), with dedicated spotlights for Weather Intelligence, an interactive 5-tab Product Showcase, an interactive Mobile Companion mini-preview, and the updated AWS EventBridge + IoT Core diagram.
