@@ -263,13 +263,45 @@ export function BroodingShed3D({
     slab.receiveShadow = true
     scene.add(slab)
 
+    // Procedural rice-husk litter texture (warm mottled straw/grain)
+    const litterCanvas = document.createElement('canvas')
+    litterCanvas.width = 256
+    litterCanvas.height = 256
+    const lctx = litterCanvas.getContext('2d')
+    if (lctx) {
+      lctx.fillStyle = '#b4915c'
+      lctx.fillRect(0, 0, 256, 256)
+      for (let i = 0; i < 2400; i++) {
+        const x = (i * 73) % 256
+        const y = (i * 137 + Math.floor(i / 40) * 11) % 256
+        lctx.fillStyle = i % 3 === 0 ? '#9c7a47' : i % 3 === 1 ? '#c8a872' : '#7f6236'
+        lctx.fillRect(x, y, (i % 4) + 1, 2)
+      }
+    }
+    const litterTex = new THREE.CanvasTexture(litterCanvas)
+    litterTex.wrapS = THREE.RepeatWrapping
+    litterTex.wrapT = THREE.RepeatWrapping
+    litterTex.repeat.set(4, 3)
+
     const litter = new THREE.Mesh(
       new THREE.BoxGeometry(9.8, 0.08, 7.4),
-      new THREE.MeshStandardMaterial({ color: '#b5925d', roughness: 0.95, metalness: 0.0 }),
+      new THREE.MeshStandardMaterial({ map: litterTex, roughness: 0.96, metalness: 0.0 }),
     )
     litter.position.y = 0.04
     litter.receiveShadow = true
     scene.add(litter)
+
+    // Subtle perimeter farm compound posts outside the shed pad (depth cue)
+    const fenceMat = new THREE.MeshStandardMaterial({ color: '#2b383d', roughness: 0.85, metalness: 0.25 })
+    const fencePostGeom = new THREE.CylinderGeometry(0.06, 0.07, 1.15, 8)
+    for (let fx = -9; fx <= 9; fx += 3) {
+      const pBack = new THREE.Mesh(fencePostGeom, fenceMat)
+      pBack.position.set(fx, 0.4, -7.2)
+      scene.add(pBack)
+    }
+    const fenceRail = new THREE.Mesh(new THREE.BoxGeometry(18.2, 0.05, 0.05), fenceMat)
+    fenceRail.position.set(0, 0.78, -7.2)
+    scene.add(fenceRail)
 
     // Subtle 4-zone floor dividers (A, B, C, D)
     const lineMat = new THREE.LineBasicMaterial({ color: '#2b5e3f', transparent: true, opacity: 0.65 })
@@ -392,18 +424,73 @@ export function BroodingShed3D({
     camGroup.add(camLed)
     scene.add(camGroup)
 
-    // Circular volumetric camera beam strictly BOUNDED inside shed walls (r=3.15 < 3.7 half-depth!)
-    const scanConeMat = new THREE.MeshBasicMaterial({ color: '#45d4b6', transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false })
-    const scanCone = new THREE.Mesh(new THREE.ConeGeometry(3.15, 3.72, 36, 1, true), scanConeMat)
+    // Overhead structural cross-trusses & PoE cable (nothing floats!)
+    const camTruss = new THREE.Mesh(new THREE.BoxGeometry(10.1, 0.12, 0.12), postMat)
+    camTruss.position.set(0, 4.18, -0.15)
+    scene.add(camTruss)
+    const camCable = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 5.0, 8), camTrimMat)
+    camCable.rotation.z = Math.PI / 2
+    camCable.position.set(-2.5, 4.26, -0.15)
+    scene.add(camCable)
+
+    // 4 Realistic Hanging Poultry Tube Feeders (spaced cleanly outside Zone B huddle)
+    const feederPanMat = new THREE.MeshStandardMaterial({ color: '#c43e2b', roughness: 0.45, metalness: 0.1 })
+    const feederHopperMat = new THREE.MeshStandardMaterial({ color: '#e9e7e0', roughness: 0.55, metalness: 0.05 })
+    const feederPositions: [number, number][] = [
+      [-2.8, -1.9],
+      [-2.8, 1.9],
+      [2.6, 2.0],
+      [-0.6, 2.3],
+    ]
+    feederPositions.forEach(([fx, fz]) => {
+      const fGroup = new THREE.Group()
+      fGroup.position.set(fx, 0.24, fz)
+      const pan = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.28, 0.16, 18), feederPanMat)
+      pan.castShadow = true
+      fGroup.add(pan)
+      const hopper = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.48, 16), feederHopperMat)
+      hopper.position.y = 0.28
+      hopper.castShadow = true
+      fGroup.add(hopper)
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 16), feederPanMat)
+      lid.position.y = 0.53
+      fGroup.add(lid)
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 3.4, 6), camTrimMat)
+      cord.position.y = 2.24
+      fGroup.add(cord)
+      scene.add(fGroup)
+    })
+
+    // Overhead Nipple Drinker Line (galvanized steel pipe + red drinker cups)
+    const pipeMat = new THREE.MeshStandardMaterial({ color: '#9ca8ae', metalness: 0.72, roughness: 0.3 })
+    const drinkerPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 8.8, 10), pipeMat)
+    drinkerPipe.rotation.z = Math.PI / 2
+    drinkerPipe.position.set(0, 0.72, 2.95)
+    scene.add(drinkerPipe)
+    for (let dx = -3.6; dx <= 3.6; dx += 1.2) {
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.04, 0.08, 10), feederPanMat)
+      cup.position.set(dx, 0.62, 2.95)
+      scene.add(cup)
+    }
+
+    // Circular volumetric camera beam strictly BOUNDED inside shed walls (r=2.95 < 3.7 half-depth!)
+    const scanConeMat = new THREE.MeshBasicMaterial({ color: '#45d4b6', transparent: true, opacity: 0.075, side: THREE.DoubleSide, depthWrite: false })
+    const scanCone = new THREE.Mesh(new THREE.ConeGeometry(2.95, 3.7, 36, 1, true), scanConeMat)
     scanCone.position.set(0, 1.98, -0.15)
     scene.add(scanCone)
 
     // Sweeping floor scan bar strictly inside 9.8 x 7.4 rice-husk floor bounds
-    const scanBarMat = new THREE.MeshBasicMaterial({ color: '#45d4b6', transparent: true, opacity: 0.48, side: THREE.DoubleSide, depthWrite: false })
-    const scanBar = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 7.1), scanBarMat)
+    const scanBarMat = new THREE.MeshBasicMaterial({ color: '#45d4b6', transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false })
+    const scanBar = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 7.0), scanBarMat)
     scanBar.rotation.x = -Math.PI / 2
     scanBar.position.set(0, 0.105, 0)
     scene.add(scanBar)
+
+    // Dedicated steel mounting post for Industrial Gas Safety Sensor (slab to roof rail)
+    const sensorPost = new THREE.Mesh(new THREE.BoxGeometry(0.12, 4.25, 0.12), postMat)
+    sensorPost.position.set(-4.95, 2.08, -0.3)
+    sensorPost.castShadow = true
+    scene.add(sensorPost)
 
     // Realistic Wall-Mounted Industrial Gas Safety Sensor (ZE07-CO / NH3)
     const sensorGroup = new THREE.Group()
@@ -698,6 +785,7 @@ export function BroodingShed3D({
         }
       })
       skyTex.dispose()
+      litterTex.dispose()
       renderer.dispose()
     }
   }, [])
