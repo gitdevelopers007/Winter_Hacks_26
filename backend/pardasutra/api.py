@@ -92,9 +92,14 @@ def create_app(
             aws.close()
 
     app = FastAPI(title="PardaSutra — Winter Brooding Safety System", version="0.1.0", lifespan=lifespan)
+    allowed_origins_raw = os.getenv(
+        "ALLOWED_ORIGINS",
+        "https://pardasutra.amplify.app,http://localhost:5174,http://127.0.0.1:5174",
+    )
+    allowed_origins = [o.strip() for o in allowed_origins_raw.split(",") if o.strip()]
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=allowed_origins,
         allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],

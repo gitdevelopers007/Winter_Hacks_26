@@ -56,3 +56,37 @@ def alert_processor_handler(event: dict[str, Any], context: Any) -> dict[str, An
             }
         ),
     }
+
+
+def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
+    """Scheduled EventBridge handler for hourly weather ingestion & risk persistence."""
+    import boto3
+    from pardasutra.store import DemoFarmStore
+    from pardasutra.weather import WeatherService
+
+    store = DemoFarmStore()
+    weather = WeatherService(store)
+    farm_id = str((event or {}).get("farm_id", "FARM-01"))
+    forecast = weather.get_forecast(farm_id=farm_id)
+    now = datetime.now(timezone.utc)
+    expires_at = int(now.timestamp()) + 7 * 24 * 3600
+
+    weather_table = os.getenv("WEATHER_TABLE")
+    if weather_table:
+        ddb = boto3.client("dynamodb", region_name=os.getenv("AWS_REGION", "ap-southeast-2"))
+        ddb.put_item(
+            TableName=weather_table,
+            Item={
+                "farm_id": {"S": farm_id},
+                "forecast_ts": {"S": now.isoformat()},
+                "expires_at": {"N": str(expires_at)},
+                "source": {"S": str(forecast.get("data_source", "UNKNOWN"))},
+                "payload": {"S": json.dumps(forecast, default=str)},
+            },
+        )
+
+    return {
+        "statusCode": 200,
+        "headers": {"Content-Type": "application/json"},
+        "body": json.dumps({"farm_id": farm_id, "forecast_ts": now.isoformat(), "stored": bool(weather_table)}),
+    }

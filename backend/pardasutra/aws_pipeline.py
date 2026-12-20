@@ -29,7 +29,7 @@ class PardaSutraAwsPipeline:
     def __init__(self, mode: Literal["moto", "live"] | None = None, region_name: str = "ap-south-1") -> None:
         resolved = mode or os.getenv("PARDASUTRA_AWS_MODE", "moto")
         self.mode: Literal["moto", "live"] = "live" if resolved == "live" else "moto"
-        self.region_name = region_name
+        self.region_name = os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or region_name
         self.alerts_table = os.getenv("ALERTS_TABLE", "PardaSutraAlerts")
         self.bucket_name = os.getenv("EVIDENCE_BUCKET", "pardasutra-evidence-ap-south-1")
         self.sns_topic_name = "pardasutra-critical-alerts"

@@ -133,9 +133,17 @@ Resources:
       Description: Scheduled EventBridge weather forecast ingestion & cold-weather risk assessment
       Environment:
         Variables:
+          PARDASUTRA_AWS_MODE: live
           WEATHER_TABLE: !Ref WeatherForecastsTable
           ALERTS_TABLE: !Ref AlertsTable
           ALERTS_TOPIC_ARN: !Ref CriticalAlertsTopic
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref WeatherForecastsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AlertsTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt CriticalAlertsTopic.TopicName
       Events:
         HourlyWeatherSchedule:
           Type: Schedule
