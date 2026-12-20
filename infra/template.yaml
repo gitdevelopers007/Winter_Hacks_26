@@ -130,6 +130,7 @@ Resources:
     Properties:
       Handler: handlers.lambda_handlers.lambda_handler
       CodeUri: ../backend
+      Timeout: 15
       Description: Scheduled EventBridge weather forecast ingestion & cold-weather risk assessment
       Environment:
         Variables:
