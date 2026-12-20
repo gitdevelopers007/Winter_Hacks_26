@@ -4,6 +4,8 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .hypothesis/
+.coverage
+htmlcov/
 *.db
 *.sqlite3
 
@@ -14,8 +16,16 @@ frontend/dist/
 
 # Env & AWS
 .env
+.env.*
+!.env.example
 .aws-sam/
 samconfig.toml
+
+# Editors / IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
 
 # OS
 .DS_Store
