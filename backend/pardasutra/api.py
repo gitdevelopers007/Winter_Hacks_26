@@ -275,7 +275,7 @@ def create_app(
             dwell_by_zone=dwell,
         )
         alerts = fuse_behavior_and_environment(
-            shed_id="SHED-1",
+            shed_id="SHED-01",
             flock_age_days=flock_age,
             camera_occluded=cv_res.camera_occluded,
             zone_cv=cv_res.zones,
@@ -313,7 +313,7 @@ def create_app(
 
         return ShedEvaluationResponse(
             scenario_id=req.scenario_id,
-            shed_id="SHED-1",
+            shed_id="SHED-01",
             flock_age_days=flock_age,
             overall_severity=_overall_severity(persisted_alerts),
             observed_at_utc=ts,
