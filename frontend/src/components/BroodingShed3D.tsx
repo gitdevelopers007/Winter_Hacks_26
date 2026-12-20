@@ -149,10 +149,10 @@ export function BroodingShed3D({
     container.innerHTML = ''
     container.appendChild(renderer.domElement)
 
-    // Atmospheric twilight winter-farm sky & mist (replaces flat black void)
+    // Atmospheric crisp winter-farm dusk sky (consistent from all 360 degrees)
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color('#16232c')
-    scene.fog = new THREE.Fog('#16232c', 18, 44)
+    scene.background = new THREE.Color('#6a8fa8')
+    scene.fog = new THREE.Fog('#7a9db3', 20, 56)
 
     const skyCanvas = document.createElement('canvas')
     skyCanvas.width = 4
@@ -160,55 +160,66 @@ export function BroodingShed3D({
     const sctx = skyCanvas.getContext('2d')
     if (sctx) {
       const grad = sctx.createLinearGradient(0, 0, 0, 256)
-      grad.addColorStop(0.0, '#0b141c')
-      grad.addColorStop(0.52, '#172936')
-      grad.addColorStop(0.75, '#223842')
-      grad.addColorStop(1.0, '#121d22')
+      grad.addColorStop(0.0, '#1d364a')
+      grad.addColorStop(0.42, '#3d637f')
+      grad.addColorStop(0.68, '#7fa1b5')
+      grad.addColorStop(0.84, '#b8cbd4')
+      grad.addColorStop(1.0, '#4f6a47')
       sctx.fillStyle = grad
       sctx.fillRect(0, 0, 4, 256)
     }
     const skyTex = new THREE.CanvasTexture(skyCanvas)
     const skyDome = new THREE.Mesh(
-      new THREE.SphereGeometry(38, 24, 16),
+      new THREE.SphereGeometry(52, 28, 18),
       new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, depthWrite: false }),
     )
     scene.add(skyDome)
 
-    const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 80)
+    const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 110)
     camera.position.set(15.5, 11.2, 16.0)
 
     const controls = new OrbitControls(camera, renderer.domElement)
     controls.enableDamping = true
     controls.dampingFactor = 0.06
-    controls.minDistance = 4.5
-    controls.maxDistance = 24
+    controls.enableRotate = true
+    controls.enableZoom = true
+    controls.enablePan = true
+    controls.minAzimuthAngle = -Infinity
+    controls.maxAzimuthAngle = Infinity
+    controls.minPolarAngle = 0.08
     controls.maxPolarAngle = Math.PI / 2.08
+    controls.minDistance = 4.2
+    controls.maxDistance = 28
     controls.target.set(0, 0.8, 0)
     controls.update()
 
-    // Stop preset glide when user manually drags
+    // Pause auto-orbit & preset glide immediately when user drags, zooms, or pinches (true 360° freedom)
     const onControlStart = () => {
       presetRef.current.active = false
+      if (playingRef.current) {
+        playingRef.current = false
+        setPlaying(false)
+      }
     }
     controls.addEventListener('start', onControlStart)
 
-    // Lighting
-    const hemi = new THREE.HemisphereLight('#a8c7e8', '#2a2219', 0.65)
+    // Balanced outdoor daylight-dusk + warm brooder interior lighting
+    const hemi = new THREE.HemisphereLight('#d6e8f5', '#4b5c3e', 0.92)
     scene.add(hemi)
 
-    const rim = new THREE.DirectionalLight('#6eb5e5', 0.75)
-    rim.position.set(10, 9, -8)
+    const rim = new THREE.DirectionalLight('#b7d9f2', 0.65)
+    rim.position.set(14, 12, -12)
     scene.add(rim)
 
-    const keyLight = new THREE.DirectionalLight('#ffe4c4', 0.6)
-    keyLight.position.set(-8, 12, 10)
+    const keyLight = new THREE.DirectionalLight('#fff1dc', 0.95)
+    keyLight.position.set(-10, 15, 12)
     keyLight.castShadow = true
     keyLight.shadow.mapSize.width = 1024
     keyLight.shadow.mapSize.height = 1024
-    keyLight.shadow.camera.left = -8
-    keyLight.shadow.camera.right = 8
-    keyLight.shadow.camera.top = 8
-    keyLight.shadow.camera.bottom = -8
+    keyLight.shadow.camera.left = -14
+    keyLight.shadow.camera.right = 14
+    keyLight.shadow.camera.top = 14
+    keyLight.shadow.camera.bottom = -14
     scene.add(keyLight)
 
     // Brooder warm amber glow light
@@ -222,35 +233,142 @@ export function BroodingShed3D({
     beaconLight.position.set(-4.3, 2.35, -0.3)
     scene.add(beaconLight)
 
-    // Ground surrounding winter yard + subtle architectural site grid
+    // Procedural natural green agricultural pasture terrain (replaces empty grid!)
+    const grassCanvas = document.createElement('canvas')
+    grassCanvas.width = 256
+    grassCanvas.height = 256
+    const gctx = grassCanvas.getContext('2d')
+    if (gctx) {
+      gctx.fillStyle = '#4e6f3d'
+      gctx.fillRect(0, 0, 256, 256)
+      for (let i = 0; i < 3600; i++) {
+        const x = (i * 97) % 256
+        const y = (i * 151 + Math.floor(i / 32) * 7) % 256
+        gctx.fillStyle = i % 3 === 0 ? '#3f5d31' : i % 3 === 1 ? '#5d8149' : '#6b874d'
+        gctx.fillRect(x, y, (i % 5) + 2, 3)
+      }
+    }
+    const grassTex = new THREE.CanvasTexture(grassCanvas)
+    grassTex.wrapS = THREE.RepeatWrapping
+    grassTex.wrapT = THREE.RepeatWrapping
+    grassTex.repeat.set(16, 16)
+
     const outerFloor = new THREE.Mesh(
-      new THREE.PlaneGeometry(70, 70),
-      new THREE.MeshStandardMaterial({ color: '#1b262c', roughness: 0.96, metalness: 0.04 }),
+      new THREE.PlaneGeometry(110, 110),
+      new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.96, metalness: 0.0 }),
     )
     outerFloor.rotation.x = -Math.PI / 2
     outerFloor.position.y = -0.18
     outerFloor.receiveShadow = true
     scene.add(outerFloor)
 
-    const yardGrid = new THREE.GridHelper(32, 32, '#2d444d', '#21333b')
-    yardGrid.position.y = -0.17
-    scene.add(yardGrid)
+    // Compacted gravel farm apron & driveway under the poultry shed
+    const gravelApron = new THREE.Mesh(
+      new THREE.BoxGeometry(14.0, 0.04, 11.2),
+      new THREE.MeshStandardMaterial({ color: '#8f887b', roughness: 0.95, metalness: 0.0 }),
+    )
+    gravelApron.position.y = -0.16
+    gravelApron.receiveShadow = true
+    scene.add(gravelApron)
 
-    // Gentle winter mist motes outside the shed pad
-    const moteCount = 90
+    // 18 Natural Multi-Tiered Farm Trees ringing all 360 degrees (grounded on terrain)
+    const trunkMat = new THREE.MeshStandardMaterial({ color: '#5c422c', roughness: 0.92 })
+    const leafMats = [
+      new THREE.MeshStandardMaterial({ color: '#2e5128', roughness: 0.88 }),
+      new THREE.MeshStandardMaterial({ color: '#396231', roughness: 0.88 }),
+      new THREE.MeshStandardMaterial({ color: '#457138', roughness: 0.88 }),
+    ]
+    const trunkGeom = new THREE.CylinderGeometry(0.14, 0.24, 1.8, 8)
+    const coneBotGeom = new THREE.ConeGeometry(1.35, 2.2, 9)
+    const coneMidGeom = new THREE.ConeGeometry(1.05, 1.9, 9)
+    const coneTopGeom = new THREE.ConeGeometry(0.68, 1.5, 9)
+
+    for (let i = 0; i < 18; i++) {
+      const ang = (i / 18) * Math.PI * 2 + (i % 3) * 0.09
+      const dist = 12.2 + (i % 4) * 2.6
+      const tx = Math.cos(ang) * dist
+      const tz = Math.sin(ang) * dist * 0.88
+      const scale = 0.82 + (i % 4) * 0.16
+      const lm = leafMats[i % leafMats.length]
+
+      const tree = new THREE.Group()
+      tree.position.set(tx, -0.18, tz)
+      tree.scale.setScalar(scale)
+
+      const trunk = new THREE.Mesh(trunkGeom, trunkMat)
+      trunk.position.y = 0.9
+      trunk.castShadow = true
+      tree.add(trunk)
+
+      const c1 = new THREE.Mesh(coneBotGeom, lm)
+      c1.position.y = 2.1
+      c1.castShadow = true
+      tree.add(c1)
+
+      const c2 = new THREE.Mesh(coneMidGeom, lm)
+      c2.position.y = 3.25
+      c2.castShadow = true
+      tree.add(c2)
+
+      const c3 = new THREE.Mesh(coneTopGeom, lm)
+      c3.position.y = 4.25
+      c3.castShadow = true
+      tree.add(c3)
+
+      scene.add(tree)
+    }
+
+    // Subtle 4-sided wooden farm yard perimeter fence (consistent from 360°)
+    const fenceWoodMat = new THREE.MeshStandardMaterial({ color: '#6b5540', roughness: 0.9 })
+    const fPostGeom = new THREE.BoxGeometry(0.14, 1.15, 0.14)
+    for (let fx = -10; fx <= 10; fx += 2.5) {
+      const pN = new THREE.Mesh(fPostGeom, fenceWoodMat)
+      pN.position.set(fx, 0.39, -8.5)
+      scene.add(pN)
+      const pS = new THREE.Mesh(fPostGeom, fenceWoodMat)
+      pS.position.set(fx, 0.39, 8.5)
+      scene.add(pS)
+    }
+    for (let fz = -8.5; fz <= 8.5; fz += 2.83) {
+      const pW = new THREE.Mesh(fPostGeom, fenceWoodMat)
+      pW.position.set(-10, 0.39, fz)
+      scene.add(pW)
+      const pE = new THREE.Mesh(fPostGeom, fenceWoodMat)
+      pE.position.set(10, 0.39, fz)
+      scene.add(pE)
+    }
+    const railH = new THREE.BoxGeometry(20.2, 0.08, 0.06)
+    const railV = new THREE.BoxGeometry(0.06, 0.08, 17.2)
+    ;[0.35, 0.78].forEach((ry) => {
+      const rN = new THREE.Mesh(railH, fenceWoodMat)
+      rN.position.set(0, ry, -8.5)
+      scene.add(rN)
+      const rS = new THREE.Mesh(railH, fenceWoodMat)
+      rS.position.set(0, ry, 8.5)
+      scene.add(rS)
+      const rW = new THREE.Mesh(railV, fenceWoodMat)
+      rW.position.set(-10, ry, 0)
+      scene.add(rW)
+      const rE = new THREE.Mesh(railV, fenceWoodMat)
+      rE.position.set(10, ry, 0)
+      scene.add(rE)
+    })
+
+    // Subtle floating outdoor winter pollen/mist motes (kept outside shed)
+    const moteCount = 60
     const motePos = new Float32Array(moteCount * 3)
     for (let i = 0; i < moteCount; i++) {
-      const ang = (i / moteCount) * Math.PI * 2 + (i % 7) * 0.4
-      const rad = 7.2 + (i % 6) * 1.4
+      const ang = (i / moteCount) * Math.PI * 2 + (i % 5) * 0.3
+      const rad = 7.6 + (i % 5) * 1.5
       motePos[i * 3] = Math.cos(ang) * rad
-      motePos[i * 3 + 1] = 0.6 + (i % 8) * 0.55
+      motePos[i * 3 + 1] = 1.0 + (i % 6) * 0.65
       motePos[i * 3 + 2] = Math.sin(ang) * rad * 0.85
     }
     const moteGeom = new THREE.BufferGeometry()
     moteGeom.setAttribute('position', new THREE.BufferAttribute(motePos, 3))
     const motePoints = new THREE.Points(
       moteGeom,
-      new THREE.PointsMaterial({ color: '#b7d7e8', size: 0.09, transparent: true, opacity: 0.42 }),
+      new THREE.PointsMaterial({ color: '#eef5f8', size: 0.075, transparent: true, opacity: 0.35 }),
     )
     scene.add(motePoints)
 
@@ -290,18 +408,6 @@ export function BroodingShed3D({
     litter.position.y = 0.04
     litter.receiveShadow = true
     scene.add(litter)
-
-    // Subtle perimeter farm compound posts outside the shed pad (depth cue)
-    const fenceMat = new THREE.MeshStandardMaterial({ color: '#2b383d', roughness: 0.85, metalness: 0.25 })
-    const fencePostGeom = new THREE.CylinderGeometry(0.06, 0.07, 1.15, 8)
-    for (let fx = -9; fx <= 9; fx += 3) {
-      const pBack = new THREE.Mesh(fencePostGeom, fenceMat)
-      pBack.position.set(fx, 0.4, -7.2)
-      scene.add(pBack)
-    }
-    const fenceRail = new THREE.Mesh(new THREE.BoxGeometry(18.2, 0.05, 0.05), fenceMat)
-    fenceRail.position.set(0, 0.78, -7.2)
-    scene.add(fenceRail)
 
     // Subtle 4-zone floor dividers (A, B, C, D)
     const lineMat = new THREE.LineBasicMaterial({ color: '#2b5e3f', transparent: true, opacity: 0.65 })
@@ -479,12 +585,7 @@ export function BroodingShed3D({
     scanCone.position.set(0, 1.98, -0.15)
     scene.add(scanCone)
 
-    // Sweeping floor scan bar strictly inside 9.8 x 7.4 rice-husk floor bounds
-    const scanBarMat = new THREE.MeshBasicMaterial({ color: '#45d4b6', transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false })
-    const scanBar = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 7.0), scanBarMat)
-    scanBar.rotation.x = -Math.PI / 2
-    scanBar.position.set(0, 0.105, 0)
-    scene.add(scanBar)
+    // Base floor scanner completely removed (clean realistic poultry shed floor!)
 
     // Dedicated steel mounting post for Industrial Gas Safety Sensor (slab to roof rail)
     const sensorPost = new THREE.Mesh(new THREE.BoxGeometry(0.12, 4.25, 0.12), postMat)
@@ -699,21 +800,16 @@ export function BroodingShed3D({
       brooderLight.intensity = sc === 'cold_draft' ? 3.8 + Math.sin(elapsed * 3) * 0.2 : 5.2 + Math.sin(elapsed * 2.2) * 0.18
       warmPoolMat.opacity = sc === 'cold_draft' ? 0.09 : 0.15
 
-      // Overhead camera scan beam & strictly bounded sweeping floor scan bar
+      // Overhead camera beam status (no base scanner bar!)
       motePoints.rotation.y = elapsed * 0.015
       if (sc === 'co_hazard') {
         scanConeMat.color.set('#dc2626')
         scanConeMat.opacity = 0.03 + Math.abs(Math.sin(elapsed * 4.5)) * 0.04
-        scanBarMat.color.set('#dc2626')
-        scanBarMat.opacity = 0.16
         camLedMat.color.set('#ef4444')
         camLedMat.emissive.set('#ef4444')
       } else {
         scanConeMat.color.set('#45d4b6')
-        scanConeMat.opacity = 0.08
-        scanBarMat.color.set('#45d4b6')
-        scanBarMat.opacity = 0.45
-        scanBar.position.x = Math.sin(elapsed * (reducedMotion ? 0.2 : 0.7)) * 4.45
+        scanConeMat.opacity = 0.07
         camLedMat.color.set('#22c55e')
         camLedMat.emissive.set('#22c55e')
       }
@@ -785,6 +881,7 @@ export function BroodingShed3D({
         }
       })
       skyTex.dispose()
+      grassTex.dispose()
       litterTex.dispose()
       renderer.dispose()
     }
