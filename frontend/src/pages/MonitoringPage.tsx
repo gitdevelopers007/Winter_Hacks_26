@@ -143,7 +143,7 @@ export function MonitoringPage() {
             {events.map((e) => (
               <div key={e.event_id} style={{ padding: '8px 0', borderBottom: '1px solid var(--border)', fontSize: '0.82rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600 }}>
-                  <span>Zone {e.zone_id} · {e.event_type}</span>
+                  <span>{formatZoneLabel(e.zone_id)} · {e.event_type}</span>
                   <span className="mono" style={{ color: 'var(--text-muted)' }}>{e.duration_min}m</span>
                 </div>
                 <div style={{ color: 'var(--text-secondary)', marginTop: 2 }}>{e.interpretation}</div>
