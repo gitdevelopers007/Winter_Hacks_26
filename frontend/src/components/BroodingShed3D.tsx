@@ -9,8 +9,8 @@ export type CameraPreset = 'overview' | 'zone_b' | 'overhead' | 'gas_beacon'
 const PRESETS: Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number]; label: string }> = {
   overview: { pos: [11.5, 8.2, 12.2], target: [0, 0.8, 0], label: 'Overview' },
   zone_b: { pos: [6.8, 3.6, 5.8], target: [2.2, 0.45, -1.8], label: 'Zone B draft' },
-  overhead: { pos: [0.1, 13.8, 1.8], target: [0, 0, 0], label: 'Overhead cam' },
-  gas_beacon: { pos: [-7.4, 3.8, 6.2], target: [-4.4, 2.0, -0.4], label: 'Gas beacon' },
+  overhead: { pos: [0, 10.6, 5.6], target: [0, 0.25, -0.2], label: 'Overhead cam' },
+  gas_beacon: { pos: [-1.4, 2.35, 2.8], target: [-4.62, 1.92, -0.3], label: 'Gas beacon' },
 }
 
 const SCENARIO_META: Record<ShedScenario, { label: string; tempB: string; co: string; cam: string; note: string; pill: string }> = {
@@ -149,10 +149,30 @@ export function BroodingShed3D({
     container.innerHTML = ''
     container.appendChild(renderer.domElement)
 
-    // Winter-night studio backdrop (deep charcoal-slate pine) so warm amber heater & cyan drafts pop
+    // Atmospheric twilight winter-farm sky & mist (replaces flat black void)
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color('#0f1613')
-    scene.fog = new THREE.Fog('#0f1613', 20, 42)
+    scene.background = new THREE.Color('#16232c')
+    scene.fog = new THREE.Fog('#16232c', 18, 44)
+
+    const skyCanvas = document.createElement('canvas')
+    skyCanvas.width = 4
+    skyCanvas.height = 256
+    const sctx = skyCanvas.getContext('2d')
+    if (sctx) {
+      const grad = sctx.createLinearGradient(0, 0, 0, 256)
+      grad.addColorStop(0.0, '#0b141c')
+      grad.addColorStop(0.52, '#172936')
+      grad.addColorStop(0.75, '#223842')
+      grad.addColorStop(1.0, '#121d22')
+      sctx.fillStyle = grad
+      sctx.fillRect(0, 0, 4, 256)
+    }
+    const skyTex = new THREE.CanvasTexture(skyCanvas)
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(38, 24, 16),
+      new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, depthWrite: false }),
+    )
+    scene.add(skyDome)
 
     const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 80)
     camera.position.set(15.5, 11.2, 16.0)
@@ -202,15 +222,37 @@ export function BroodingShed3D({
     beaconLight.position.set(-4.3, 2.35, -0.3)
     scene.add(beaconLight)
 
-    // Ground surrounding winter pad
+    // Ground surrounding winter yard + subtle architectural site grid
     const outerFloor = new THREE.Mesh(
-      new THREE.PlaneGeometry(60, 60),
-      new THREE.MeshStandardMaterial({ color: '#141c19', roughness: 0.96, metalness: 0.05 }),
+      new THREE.PlaneGeometry(70, 70),
+      new THREE.MeshStandardMaterial({ color: '#1b262c', roughness: 0.96, metalness: 0.04 }),
     )
     outerFloor.rotation.x = -Math.PI / 2
     outerFloor.position.y = -0.18
     outerFloor.receiveShadow = true
     scene.add(outerFloor)
+
+    const yardGrid = new THREE.GridHelper(32, 32, '#2d444d', '#21333b')
+    yardGrid.position.y = -0.17
+    scene.add(yardGrid)
+
+    // Gentle winter mist motes outside the shed pad
+    const moteCount = 90
+    const motePos = new Float32Array(moteCount * 3)
+    for (let i = 0; i < moteCount; i++) {
+      const ang = (i / moteCount) * Math.PI * 2 + (i % 7) * 0.4
+      const rad = 7.2 + (i % 6) * 1.4
+      motePos[i * 3] = Math.cos(ang) * rad
+      motePos[i * 3 + 1] = 0.6 + (i % 8) * 0.55
+      motePos[i * 3 + 2] = Math.sin(ang) * rad * 0.85
+    }
+    const moteGeom = new THREE.BufferGeometry()
+    moteGeom.setAttribute('position', new THREE.BufferAttribute(motePos, 3))
+    const motePoints = new THREE.Points(
+      moteGeom,
+      new THREE.PointsMaterial({ color: '#b7d7e8', size: 0.09, transparent: true, opacity: 0.42 }),
+    )
+    scene.add(motePoints)
 
     // Shed concrete curb + rice-husk litter floor
     const slab = new THREE.Mesh(
@@ -322,34 +364,94 @@ export function BroodingShed3D({
     warmPool.position.set(0, 0.092, 0)
     scene.add(warmPool)
 
-    // Overhead Camera Rig + Volumetric Scan Cone
-    const camMount = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.32), new THREE.MeshStandardMaterial({ color: '#1b2421', metalness: 0.65, roughness: 0.35 }))
-    camMount.position.set(0, 4.18, 0.2)
-    scene.add(camMount)
+    // Realistic Overhead PoE Turret Camera Assembly (CAM-01)
+    const camGroup = new THREE.Group()
+    camGroup.position.set(0, 4.18, -0.15)
+    const camBodyMat = new THREE.MeshStandardMaterial({ color: '#e5e9ec', roughness: 0.35, metalness: 0.3 })
+    const camTrimMat = new THREE.MeshStandardMaterial({ color: '#1e272a', roughness: 0.3, metalness: 0.6 })
+    const camLensMat = new THREE.MeshStandardMaterial({ color: '#090e11', roughness: 0.08, metalness: 0.9 })
+    const camLedMat = new THREE.MeshStandardMaterial({ color: '#22c55e', emissive: '#22c55e', emissiveIntensity: 2.2 })
 
-    const scanConeMat = new THREE.MeshBasicMaterial({ color: '#45d4b6', transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false })
-    const scanCone = new THREE.Mesh(new THREE.ConeGeometry(4.6, 4.05, 4, 1, true), scanConeMat)
-    scanCone.position.set(0, 2.1, 0)
-    scanCone.rotation.y = Math.PI / 4
+    const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.08, 24), camTrimMat)
+    camGroup.add(flange)
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.24, 16), camTrimMat)
+    stem.position.y = -0.15
+    camGroup.add(stem)
+    const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.2, 24), camBodyMat)
+    turret.position.y = -0.3
+    camGroup.add(turret)
+    const domeRing = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.028, 10, 24), camTrimMat)
+    domeRing.rotation.x = Math.PI / 2
+    domeRing.position.y = -0.4
+    camGroup.add(domeRing)
+    const lens = new THREE.Mesh(new THREE.SphereGeometry(0.16, 18, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), camLensMat)
+    lens.position.y = -0.39
+    camGroup.add(lens)
+    const camLed = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), camLedMat)
+    camLed.position.set(0.16, -0.36, 0.16)
+    camGroup.add(camLed)
+    scene.add(camGroup)
+
+    // Circular volumetric camera beam strictly BOUNDED inside shed walls (r=3.15 < 3.7 half-depth!)
+    const scanConeMat = new THREE.MeshBasicMaterial({ color: '#45d4b6', transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false })
+    const scanCone = new THREE.Mesh(new THREE.ConeGeometry(3.15, 3.72, 36, 1, true), scanConeMat)
+    scanCone.position.set(0, 1.98, -0.15)
     scene.add(scanCone)
 
-    // Independent Wall-Mounted Gas Safety Beacon (Left Zone, isolated from camera!)
-    const beaconBox = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.68, 0.32),
-      new THREE.MeshStandardMaterial({ color: '#26302b', roughness: 0.4, metalness: 0.5 }),
-    )
-    beaconBox.position.set(-4.72, 1.9, -0.3)
+    // Sweeping floor scan bar strictly inside 9.8 x 7.4 rice-husk floor bounds
+    const scanBarMat = new THREE.MeshBasicMaterial({ color: '#45d4b6', transparent: true, opacity: 0.48, side: THREE.DoubleSide, depthWrite: false })
+    const scanBar = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 7.1), scanBarMat)
+    scanBar.rotation.x = -Math.PI / 2
+    scanBar.position.set(0, 0.105, 0)
+    scene.add(scanBar)
+
+    // Realistic Wall-Mounted Industrial Gas Safety Sensor (ZE07-CO / NH3)
+    const sensorGroup = new THREE.Group()
+    sensorGroup.position.set(-4.72, 1.9, -0.3)
+    const encMat = new THREE.MeshStandardMaterial({ color: '#d8dee2', roughness: 0.42, metalness: 0.48 })
+    const darkFaceMat = new THREE.MeshStandardMaterial({ color: '#1b2429', roughness: 0.6, metalness: 0.5 })
+    const sensorScreenMat = new THREE.MeshStandardMaterial({ color: '#22c55e', emissive: '#22c55e', emissiveIntensity: 1.4 })
+
+    const mountingPlate = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.96, 0.56), camTrimMat)
+    mountingPlate.position.set(-0.2, 0, 0)
+    sensorGroup.add(mountingPlate)
+
+    const beaconBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.72, 0.42), encMat)
     beaconBox.castShadow = true
-    scene.add(beaconBox)
+    sensorGroup.add(beaconBox)
+
+    const grillBezel = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 10, 20), camTrimMat)
+    grillBezel.rotation.y = Math.PI / 2
+    grillBezel.position.set(0.165, -0.14, 0)
+    sensorGroup.add(grillBezel)
+
+    const grillFace = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.02, 20), darkFaceMat)
+    grillFace.rotation.z = Math.PI / 2
+    grillFace.position.set(0.162, -0.14, 0)
+    sensorGroup.add(grillFace)
+
+    const oledStrip = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.12, 0.24), sensorScreenMat)
+    oledStrip.position.set(0.162, 0.15, 0)
+    sensorGroup.add(oledStrip)
+
+    const conduit = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.55, 10), camTrimMat)
+    conduit.position.set(-0.08, -1.12, 0)
+    sensorGroup.add(conduit)
+
+    const strobeBase = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.1, 18), camTrimMat)
+    strobeBase.position.set(0.02, 0.4, 0)
+    sensorGroup.add(strobeBase)
 
     const beaconDomeMat = new THREE.MeshStandardMaterial({ color: '#1fa855', emissive: '#1fa855', emissiveIntensity: 1.5, roughness: 0.2 })
-    const beaconDome = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 16), beaconDomeMat)
-    beaconDome.position.set(-4.46, 2.34, -0.3)
-    scene.add(beaconDome)
+    const beaconDome = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.11, 0.2, 20), beaconDomeMat)
+    beaconDome.position.set(0.02, 0.54, 0)
+    sensorGroup.add(beaconDome)
+    scene.add(sensorGroup)
 
+    // Bounded vertical gas alert halo (stays strictly inside shed height y=0.1..4.0!)
     const gasBeamMat = new THREE.MeshBasicMaterial({ color: '#ef4444', transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false })
-    const gasBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.72, 4.8, 20, 1, true), gasBeamMat)
-    gasBeam.position.set(-4.46, 2.45, -0.3)
+    const gasBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.56, 3.85, 24, 1, true), gasBeamMat)
+    gasBeam.position.set(-4.58, 2.08, -0.3)
     scene.add(gasBeam)
 
     // Procedural Cold Draft Ribbons (streaming in from Zone B curtain gap)
@@ -510,15 +612,23 @@ export function BroodingShed3D({
       brooderLight.intensity = sc === 'cold_draft' ? 3.8 + Math.sin(elapsed * 3) * 0.2 : 5.2 + Math.sin(elapsed * 2.2) * 0.18
       warmPoolMat.opacity = sc === 'cold_draft' ? 0.09 : 0.15
 
-      // Overhead camera scan cone vs occluded camera
+      // Overhead camera scan beam & strictly bounded sweeping floor scan bar
+      motePoints.rotation.y = elapsed * 0.015
       if (sc === 'co_hazard') {
         scanConeMat.color.set('#dc2626')
-        scanConeMat.opacity = 0.04 + Math.abs(Math.sin(elapsed * 4.5)) * 0.05
-        scanCone.rotation.y += dt * 0.1
+        scanConeMat.opacity = 0.03 + Math.abs(Math.sin(elapsed * 4.5)) * 0.04
+        scanBarMat.color.set('#dc2626')
+        scanBarMat.opacity = 0.16
+        camLedMat.color.set('#ef4444')
+        camLedMat.emissive.set('#ef4444')
       } else {
         scanConeMat.color.set('#45d4b6')
-        scanConeMat.opacity = 0.12
-        scanCone.rotation.y += dt * (reducedMotion ? 0.05 : 0.35)
+        scanConeMat.opacity = 0.08
+        scanBarMat.color.set('#45d4b6')
+        scanBarMat.opacity = 0.45
+        scanBar.position.x = Math.sin(elapsed * (reducedMotion ? 0.2 : 0.7)) * 4.45
+        camLedMat.color.set('#22c55e')
+        camLedMat.emissive.set('#22c55e')
       }
 
       // Independent Gas Safety Beacon (NEVER blocked by occluded camera!)
@@ -527,13 +637,17 @@ export function BroodingShed3D({
         beaconDomeMat.color.set('#ef4444')
         beaconDomeMat.emissive.set('#ef4444')
         beaconDomeMat.emissiveIntensity = 1.4 + pulse * 3.0
+        sensorScreenMat.color.set('#ef4444')
+        sensorScreenMat.emissive.set('#ef4444')
         beaconLight.color.set('#ef4444')
         beaconLight.intensity = 2.0 + pulse * 5.2
-        gasBeamMat.opacity = 0.08 + pulse * 0.14
+        gasBeamMat.opacity = 0.08 + pulse * 0.13
       } else {
         beaconDomeMat.color.set('#1fa855')
         beaconDomeMat.emissive.set('#1fa855')
         beaconDomeMat.emissiveIntensity = 1.35
+        sensorScreenMat.color.set('#22c55e')
+        sensorScreenMat.emissive.set('#22c55e')
         beaconLight.color.set('#1fa855')
         beaconLight.intensity = 1.2
         gasBeamMat.opacity = 0.0
@@ -574,7 +688,7 @@ export function BroodingShed3D({
       controls.removeEventListener('start', onControlStart)
       controls.dispose()
       scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments) {
+        if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments || obj instanceof THREE.Points) {
           obj.geometry.dispose()
           if (Array.isArray(obj.material)) {
             obj.material.forEach((m) => m.dispose())
@@ -583,6 +697,7 @@ export function BroodingShed3D({
           }
         }
       })
+      skyTex.dispose()
       renderer.dispose()
     }
   }, [])

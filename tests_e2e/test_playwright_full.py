@@ -93,6 +93,16 @@ def main() -> None:
             page.wait_for_timeout(900)
             page.screenshot(path=str(SHOTS / "v3_3d_co_leak.png"), full_page=False)
 
+            # Verify Overhead cam & Gas beacon camera presets
+            page.locator("button:has-text('Cold draft')").click()
+            page.locator("button:has-text('Overhead cam')").click()
+            page.wait_for_timeout(900)
+            page.screenshot(path=str(SHOTS / "v4_3d_overhead.png"), full_page=False)
+
+            page.locator("button:has-text('Gas beacon')").click()
+            page.wait_for_timeout(900)
+            page.screenshot(path=str(SHOTS / "v4_3d_gas_sensor.png"), full_page=False)
+
             # 2. Dashboard
             page.goto(f"{BASE}/dashboard", wait_until="domcontentloaded")
             page.wait_for_selector("text=Farm Overview")
