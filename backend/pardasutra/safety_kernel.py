@@ -44,6 +44,14 @@ def _target_brooding_rh_range(flock_age_days: int) -> tuple[float, float]:
     return 45.0, 65.0
 
 
+_ZONE_DISPLAY_MAP = {"Z1": "A", "Z2": "B", "Z3": "C", "Z4": "D"}
+
+
+def _zone_label(zone_id: str) -> str:
+    """Map internal zone codes (Z1-Z4) to UI display labels (A-D)."""
+    return _ZONE_DISPLAY_MAP.get(zone_id, zone_id)
+
+
 def _target_brooding_temp_c(flock_age_days: int) -> float:
     """Approximate brooding target curve: ~32°C Day 1 stepping down ~0.4°C/day to ~24°C."""
     return max(24.0, round(32.5 - 0.45 * max(1, flock_age_days), 1))
@@ -214,6 +222,7 @@ def evaluate_independent_gas_safety(
     # Check per-zone SHT31 sensor health + Aviagen/Cobb RH brooding window
     rh_low, rh_high = _target_brooding_rh_range(flock_age_days)
     for zr in zone_readings:
+        zlabel = _zone_label(zr.zone_id)
         if not zr.sensor_online or zr.is_stale or zr.sensor_age_seconds > SENSOR_STALE_MAX_SECONDS:
             alerts.append(
                 SafetyAlert(
@@ -222,12 +231,12 @@ def evaluate_independent_gas_safety(
                     zone_id=zr.zone_id,
                     category=AlertCategory.SENSOR_FAULT,
                     severity=AlertSeverity.WARNING,
-                    title_en=f"Zone {zr.zone_id} Temp/RH Sensor Fault",
-                    title_hi=f"ज़ोन {zr.zone_id} तापमान सेंसर खराब/ऑफलाइन",
-                    explanation_en=f"Zone {zr.zone_id} SHT31 reading missing or stale ({zr.sensor_age_seconds}s old).",
-                    explanation_hi=f"ज़ोन {zr.zone_id} का सेंसर डेटा पुराना या बंद है ({zr.sensor_age_seconds}s)।",
-                    action_en=f"Check sensor probe cable and dust filter cap in Zone {zr.zone_id}.",
-                    action_hi=f"ज़ोन {zr.zone_id} में सेंसर तार और डस्ट कैप जांचें।",
+                    title_en=f"Zone {zlabel} Temp/RH Sensor Fault",
+                    title_hi=f"ज़ोन {zlabel} तापमान सेंसर खराब/ऑफलाइन",
+                    explanation_en=f"Zone {zlabel} SHT31 reading missing or stale ({zr.sensor_age_seconds}s old).",
+                    explanation_hi=f"ज़ोन {zlabel} का सेंसर डेटा पुराना या बंद है ({zr.sensor_age_seconds}s)।",
+                    action_en=f"Check sensor probe cable and dust filter cap in Zone {zlabel}.",
+                    action_hi=f"ज़ोन {zlabel} में सेंसर तार और डस्ट कैप जांचें।",
                     triggered_by_camera=False,
                     independent_of_cv=True,
                     observed_at_utc=ts,
@@ -242,16 +251,16 @@ def evaluate_independent_gas_safety(
                     zone_id=zr.zone_id,
                     category=AlertCategory.HUMIDITY_OUT_OF_RANGE,
                     severity=AlertSeverity.WARNING,
-                    title_en=f"Zone {zr.zone_id}: Humidity Out of Range ({zr.rh_pct:.0f}%)",
-                    title_hi=f"ज़ोन {zr.zone_id}: नमी सीमा से बाहर ({zr.rh_pct:.0f}%)",
+                    title_en=f"Zone {zlabel}: Humidity Out of Range ({zr.rh_pct:.0f}%)",
+                    title_hi=f"ज़ोन {zlabel}: नमी सीमा से बाहर ({zr.rh_pct:.0f}%)",
                     explanation_en=(
-                        f"Zone {zr.zone_id} RH is {zr.rh_pct:.0f}% (Day {flock_age_days} Aviagen/Cobb target: {rh_low:.0f}–{rh_high:.0f}%)."
+                        f"Zone {zlabel} RH is {zr.rh_pct:.0f}% (Day {flock_age_days} Aviagen/Cobb target: {rh_low:.0f}–{rh_high:.0f}%)."
                     ),
                     explanation_hi=(
-                        f"ज़ोन {zr.zone_id} की नमी {zr.rh_pct:.0f}% है (लक्ष्य: {rh_low:.0f}–{rh_high:.0f}%)।"
+                        f"ज़ोन {zlabel} की नमी {zr.rh_pct:.0f}% है (लक्ष्य: {rh_low:.0f}–{rh_high:.0f}%)।"
                     ),
-                    action_en=f"Adjust minimum ventilation / litter drying around Zone {zr.zone_id}.",
-                    action_hi=f"ज़ोन {zr.zone_id} में वेंटिलेशन और लिटर की नमी संतुलित करें।",
+                    action_en=f"Adjust minimum ventilation / litter drying around Zone {zlabel}.",
+                    action_hi=f"ज़ोन {zlabel} में वेंटिलेशन और लिटर की नमी संतुलित करें।",
                     triggered_by_camera=False,
                     independent_of_cv=True,
                     observed_at_utc=ts,
@@ -316,6 +325,7 @@ def fuse_behavior_and_environment(
         if not (cv_m.is_static_dense_cluster and cv_m.dwell_seconds >= MIN_STATIC_DWELL_SECONDS):
             continue
 
+        zlabel = _zone_label(zone_id)
         zr = readings_by_zone.get(zone_id)
         if zr and zr.sensor_online and not zr.is_stale:
             drop_vs_mean = mean_temp - zr.temp_c
@@ -328,19 +338,19 @@ def fuse_behavior_and_environment(
                         zone_id=zone_id,
                         category=AlertCategory.COLD_CLUSTERING_PRECURSOR,
                         severity=AlertSeverity.WARNING,
-                        title_en=f"Zone {zone_id}: Cold-Related Clustering Precursor",
-                        title_hi=f"ज़ोन {zone_id}: ठंड से चूजों का जमावड़ा",
+                        title_en=f"Zone {zlabel}: Cold-Related Clustering Precursor",
+                        title_hi=f"ज़ोन {zlabel}: ठंड से चूजों का जमावड़ा",
                         explanation_en=(
                             f"Sustained dense cluster ({cv_m.occupancy_pct:.1f}% occupancy, low flow {cv_m.optical_flow:.2f}) "
-                            f"persisted {cv_m.dwell_seconds // 60} min while Zone {zone_id} dropped to {zr.temp_c:.1f}°C "
+                            f"persisted {cv_m.dwell_seconds // 60} min while Zone {zlabel} dropped to {zr.temp_c:.1f}°C "
                             f"({drop_vs_mean:.1f}°C below shed mean {mean_temp:.1f}°C; Day {flock_age_days} target ~{target_temp:.1f}°C)."
                         ),
                         explanation_hi=(
-                            f"ज़ोन {zone_id} में {cv_m.dwell_seconds // 60} मिनट से चूजे एक जगह ठहरे हुए हैं और "
+                            f"ज़ोन {zlabel} में {cv_m.dwell_seconds // 60} मिनट से चूजे एक जगह ठहरे हुए हैं और "
                             f"तापमान {zr.temp_c:.1f}°C है (औसत से {drop_vs_mean:.1f}°C कम)।"
                         ),
-                        action_en=f"Inspect Zone {zone_id} curtain seal for cold drafts and check nearby brooder/heater output.",
-                        action_hi=f"ज़ोन {zone_id} के पर्दे में हवा का रिसाव और हीटर जांचें।",
+                        action_en=f"Inspect Zone {zlabel} curtain seal for cold drafts and check nearby brooder/heater output.",
+                        action_hi=f"ज़ोन {zlabel} के पर्दे में हवा का रिसाव और हीटर जांचें।",
                         triggered_by_camera=True,
                         independent_of_cv=False,
                         observed_at_utc=ts,
@@ -356,17 +366,17 @@ def fuse_behavior_and_environment(
                 zone_id=zone_id,
                 category=AlertCategory.NON_THERMAL_CLUSTERING,
                 severity=AlertSeverity.WARNING,
-                title_en=f"Zone {zone_id}: Persistent Static Clustering (Check Cause)",
-                title_hi=f"ज़ोन {zone_id}: चूजों का लगातार जमावड़ा (कारण जांचें)",
+                title_en=f"Zone {zlabel}: Persistent Static Clustering (Check Cause)",
+                title_hi=f"ज़ोन {zlabel}: चूजों का लगातार जमावड़ा (कारण जांचें)",
                 explanation_en=(
                     f"Dense low-motion cluster ({cv_m.occupancy_pct:.1f}%, flow {cv_m.optical_flow:.2f}) "
                     f"persisted {cv_m.dwell_seconds // 60} min without a measured temp drop. Possible light glare, draft, or panic huddle."
                 ),
                 explanation_hi=(
-                    f"ज़ोन {zone_id} में तापमान सामान्य होने पर भी चूजे {cv_m.dwell_seconds // 60} मिनट से इकट्ठा हैं।"
+                    f"ज़ोन {zlabel} में तापमान सामान्य होने पर भी चूजे {cv_m.dwell_seconds // 60} मिनट से इकट्ठा हैं।"
                 ),
-                action_en=f"Visually inspect Zone {zone_id} for stray noise, harsh sunlight patch, or feeder blockage.",
-                action_hi=f"ज़ोन {zone_id} में तेज़ रोशनी, शोर या फीडर रुकावट जांचें।",
+                action_en=f"Visually inspect Zone {zlabel} for stray noise, harsh sunlight patch, or feeder blockage.",
+                action_hi=f"ज़ोन {zlabel} में तेज़ रोशनी, शोर या फीडर रुकावट जांचें।",
                 triggered_by_camera=True,
                 independent_of_cv=False,
                 observed_at_utc=ts,

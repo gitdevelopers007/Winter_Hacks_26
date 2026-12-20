@@ -344,3 +344,33 @@ def test_live_alert_source_device_mapping(tmp_path):
         assert next(a for a in alerts if a["category"] == "NH3_HAZARD")["source_device"] == "ZE03-NH3-01"
         assert next(a for a in alerts if a["category"] == "CO2_HAZARD")["source_device"] == "SCD41-CO2-01"
         assert next(a for a in alerts if a["category"] == "CAMERA_OCCLUDED")["source_device"] == "CAM-01"
+
+
+def test_evaluate_uses_normalized_shed_and_zone_display_labels(tmp_path):
+    app = create_app(aws_mode="moto", spool_db_path=tmp_path / "label_spool.db")
+    with TestClient(app) as client:
+        r_fault = client.post("/api/evaluate", json={"scenario_id": "sensor_fault_offline", "network_online": True})
+        assert r_fault.status_code == 200
+        body = r_fault.json()
+        assert body["shed_id"] == "SHED-01"
+        fault = next(a for a in body["alerts"] if a["category"] == "SENSOR_FAULT")
+        assert fault["shed_id"] == "SHED-01"
+        assert fault["zone_id"] == "Z3"
+        assert "Zone C" in fault["title_en"]
+        assert "Z3" not in fault["title_en"]
+        assert "ज़ोन C" in fault["title_hi"]
+
+        r_cold = client.post("/api/evaluate", json={"scenario_id": "cold_draft_cluster", "network_online": True})
+        assert r_cold.status_code == 200
+        cold = next(a for a in r_cold.json()["alerts"] if a["category"] == "COLD_CLUSTERING_PRECURSOR")
+        assert cold["shed_id"] == "SHED-01"
+        assert cold["zone_id"] == "Z2"
+        assert "Zone B" in cold["title_en"]
+        assert "Z2" not in cold["title_en"]
+        assert "ज़ोन B" in cold["title_hi"]
+
+        scenarios = client.get("/api/scenarios").json()
+        titles = " ".join(s["title"] for s in scenarios)
+        assert "Zone A" in titles and "Zone B" in titles and "Zone C" in titles
+        assert "Z1" not in titles and "Z2" not in titles and "Z3" not in titles
+

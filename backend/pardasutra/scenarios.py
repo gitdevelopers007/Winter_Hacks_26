@@ -14,13 +14,13 @@ SCENARIO_CATALOG = [
     },
     {
         "scenario_id": "benign_feed_rush",
-        "title": "Benign Feeding Rush in Z1 (Must Suppress Alarm)",
-        "description": "High density around Z1 feed pan with HIGH optical flow & brief 45s dwell -> NO false piling alert.",
+        "title": "Benign Feeding Rush in Zone A (Must Suppress Alarm)",
+        "description": "High density around Zone A feed pan with HIGH optical flow & brief 45s dwell -> NO false piling alert.",
     },
     {
         "scenario_id": "cold_draft_cluster",
-        "title": "Cold Draft in Z2 (Sustained Static Huddle)",
-        "description": "Curtain gap drops Z2 temp to 25.8°C (-4.9°C vs mean). Low-motion cluster persists 6 min -> AMBER alert + heatmap.",
+        "title": "Cold Draft in Zone B (Sustained Static Huddle)",
+        "description": "Curtain gap drops Zone B temp to 25.8°C (-4.9°C vs mean). Low-motion cluster persists 6 min -> AMBER alert + heatmap.",
     },
     {
         "scenario_id": "occluded_camera_co",
@@ -29,8 +29,8 @@ SCENARIO_CATALOG = [
     },
     {
         "scenario_id": "sensor_fault_offline",
-        "title": "Zone Z3 SHT31 Sensor Fault / Stale Data",
-        "description": "Z3 probe drops offline while gas readings stay nominal -> explicit SENSOR_FAULT warning (never silent safe).",
+        "title": "Zone C SHT31 Sensor Fault / Stale Data",
+        "description": "Zone C probe drops offline while gas readings stay nominal -> explicit SENSOR_FAULT warning (never silent safe).",
     },
 ]
 
