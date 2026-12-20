@@ -383,6 +383,42 @@ class DemoFarmStore:
                     return dict(a)
         raise KeyError(f"Unknown alert_id: {alert_id}")
 
+    @staticmethod
+    def _resolve_source_device(norm_shed: str, alert_dict: dict[str, Any]) -> str:
+        shed_num = norm_shed.rsplit("-", 1)[-1] if "-" in norm_shed else "01"
+        zone_map = {"Z1": "A", "Z2": "B", "Z3": "C", "Z4": "D", "A": "A", "B": "B", "C": "C", "D": "D"}
+        zone_id = alert_dict.get("zone_id", "")
+        zone_letter = zone_map.get(zone_id)
+        category = alert_dict.get("category", "")
+
+        if category == "CO_HAZARD":
+            return f"ZE07-CO-{shed_num}"
+        if category == "NH3_HAZARD":
+            return f"ZE03-NH3-{shed_num}"
+        if category == "CO2_HAZARD":
+            return f"SCD41-CO2-{shed_num}"
+        if category == "CAMERA_OCCLUDED":
+            return f"CAM-{shed_num}"
+        if category == "SENSOR_FAULT":
+            if zone_id == "SHED":
+                return f"ZE07-CO-{shed_num} / ZE03-NH3-{shed_num}"
+            return f"SHT31-{shed_num}{zone_letter}" if zone_letter else f"SHT31-{shed_num}"
+        if category == "HUMIDITY_OUT_OF_RANGE":
+            return f"SHT31-{shed_num}{zone_letter}" if zone_letter else f"SHT31-{shed_num}"
+        if category in ("COLD_CLUSTERING_PRECURSOR", "NON_THERMAL_CLUSTERING"):
+            return f"CAM-{shed_num} + SHT31-{shed_num}{zone_letter}" if zone_letter else f"CAM-{shed_num} + SHT31"
+        if category == "WEATHER_PRE_ALERT":
+            return "WEATHER_FORECAST"
+        if category == "WEATHER_INDOOR_TEMP":
+            return f"WEATHER_FORECAST + SHT31-{shed_num}{zone_letter}" if zone_letter else f"WEATHER_FORECAST + SHT31-{shed_num}"
+        if category == "COMBINED_ENV_BEHAVIOUR":
+            return (
+                f"WEATHER_FORECAST + CAM-{shed_num} + SHT31-{shed_num}{zone_letter}"
+                if zone_letter
+                else f"WEATHER_FORECAST + CAM-{shed_num} + SHT31"
+            )
+        return f"CAM-{shed_num}" if alert_dict.get("triggered_by_camera") else "ENVIRONMENT_SENSORS"
+
     def register_live_alert(self, alert_dict: dict[str, Any]) -> None:
         with self._lock:
             norm_shed = "SHED-01" if alert_dict["shed_id"] == "SHED-1" else ("SHED-02" if alert_dict["shed_id"] == "SHED-2" else alert_dict["shed_id"])
@@ -408,7 +444,7 @@ class DemoFarmStore:
                     "status": "OPEN",
                     "title": alert_dict["title_en"],
                     "observation": alert_dict["explanation_en"],
-                    "source_device": "ZE07-CO-01" if alert_dict["independent_of_cv"] else "CAM-01 + SHT31",
+                    "source_device": self._resolve_source_device(norm_shed, alert_dict),
                     "sensor_values": {},
                     "recommended_inspection": alert_dict["action_en"],
                     "timestamp_utc": alert_dict["observed_at_utc"],

@@ -291,3 +291,56 @@ def test_weather_intelligence_and_mobile_sync_routes(tmp_path):
         assert any(a["category"] == "CO_HAZARD" and a["severity"] == "CRITICAL" for a in alerts)
 
 
+def test_live_alert_source_device_mapping(tmp_path):
+    from pardasutra.store import DemoFarmStore
+
+    store = DemoFarmStore()
+    cases = [
+        ("ALT-T-CO", "SHED-1", "SHED", "CO_HAZARD", True, False, "ZE07-CO-01"),
+        ("ALT-T-NH3", "SHED-1", "SHED", "NH3_HAZARD", True, False, "ZE03-NH3-01"),
+        ("ALT-T-CO2", "SHED-1", "SHED", "CO2_HAZARD", True, False, "SCD41-CO2-01"),
+        ("ALT-T-CAM", "SHED-1", "SHED", "CAMERA_OCCLUDED", False, True, "CAM-01"),
+        ("ALT-T-GASF", "SHED-1", "SHED", "SENSOR_FAULT", True, False, "ZE07-CO-01 / ZE03-NH3-01"),
+        ("ALT-T-ZF3", "SHED-1", "Z3", "SENSOR_FAULT", True, False, "SHT31-01C"),
+        ("ALT-T-RH2", "SHED-2", "Z2", "HUMIDITY_OUT_OF_RANGE", True, False, "SHT31-02B"),
+        ("ALT-T-COLD", "SHED-1", "Z2", "COLD_CLUSTERING_PRECURSOR", False, True, "CAM-01 + SHT31-01B"),
+        ("ALT-T-WXPRE", "SHED-01", "ALL", "WEATHER_PRE_ALERT", True, False, "WEATHER_FORECAST"),
+        ("ALT-T-WXIND", "SHED-01", "B", "WEATHER_INDOOR_TEMP", True, False, "WEATHER_FORECAST + SHT31-01B"),
+        ("ALT-T-WXCMB", "SHED-01", "B", "COMBINED_ENV_BEHAVIOUR", False, True, "WEATHER_FORECAST + CAM-01 + SHT31-01B"),
+    ]
+    for aid, shed_id, zone_id, category, indep, cam, expected_source in cases:
+        store.register_live_alert(
+            {
+                "alert_id": aid,
+                "shed_id": shed_id,
+                "zone_id": zone_id,
+                "category": category,
+                "severity": "WARNING",
+                "title_en": category,
+                "explanation_en": "test",
+                "action_en": "inspect",
+                "observed_at_utc": "2026-12-20T00:00:00Z",
+                "independent_of_cv": indep,
+                "triggered_by_camera": cam,
+            }
+        )
+        saved = next(a for a in store.list_alerts() if a["alert_id"] == aid)
+        assert saved["source_device"] == expected_source, f"{aid}: expected {expected_source}, got {saved['source_device']}"
+
+    # Verify via live FastAPI scenario evaluation
+    app = create_app(aws_mode="moto", spool_db_path=tmp_path / "src_spool.db")
+    with TestClient(app) as client:
+        r_fault = client.post("/api/evaluate", json={"scenario_id": "sensor_fault_offline", "network_online": True})
+        assert r_fault.status_code == 200
+        fault_alert = next(
+            a for a in client.get("/api/alerts").json() if a["category"] == "SENSOR_FAULT" and a["zone_id"] == "Z3"
+        )
+        assert fault_alert["source_device"] == "SHT31-01C"
+
+        r_co = client.post("/api/evaluate", json={"scenario_id": "occluded_camera_co", "network_online": True})
+        assert r_co.status_code == 200
+        alerts = client.get("/api/alerts").json()
+        assert next(a for a in alerts if a["category"] == "CO_HAZARD" and a["alert_id"].startswith("ALT-CO-"))["source_device"] == "ZE07-CO-01"
+        assert next(a for a in alerts if a["category"] == "NH3_HAZARD")["source_device"] == "ZE03-NH3-01"
+        assert next(a for a in alerts if a["category"] == "CO2_HAZARD")["source_device"] == "SCD41-CO2-01"
+        assert next(a for a in alerts if a["category"] == "CAMERA_OCCLUDED")["source_device"] == "CAM-01"
